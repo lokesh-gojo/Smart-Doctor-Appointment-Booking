@@ -10,6 +10,7 @@ import Profile from "./pages/Profile";
 import Login from "./pages/Login";
 import About from "./pages/About";
 import Contact from "./pages/Contact";
+import LobbyDisplay from "./pages/LobbyDisplay";
 
 export default function App() {
   return (
@@ -23,6 +24,7 @@ export default function App() {
               <Route path="/doctors" element={<AllDoctors />} />
               <Route path="/doctors/:speciality" element={<AllDoctors />} />
               <Route path="/appointment/:doctorId" element={<DoctorBooking />} />
+              <Route path="/queue-display/:doctorId" element={<LobbyDisplay />} />
               <Route path="/my-appointments" element={<MyAppointments />} />
               <Route path="/my-profile" element={<Profile />} />
               <Route path="/login" element={<Login />} />

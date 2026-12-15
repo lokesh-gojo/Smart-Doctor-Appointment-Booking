@@ -12,7 +12,10 @@ import {
 } from "../controllers/doctorPanelController.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { validate } from "../middleware/validate.js";
-import { doctorProfileUpdateSchema } from "../validators/schemas.js";
+import {
+  completeAppointmentSchema,
+  doctorProfileUpdateSchema,
+} from "../validators/schemas.js";
 
 const publicDoctorRouter = Router();
 
@@ -30,6 +33,7 @@ doctorPanelRouter.get(
 doctorPanelRouter.patch(
   "/appointments/:id/complete",
   requireAuth("doctor"),
+  validate(completeAppointmentSchema),
   completeAppointment
 );
 doctorPanelRouter.get("/profile", requireAuth("doctor"), getDoctorProfile);

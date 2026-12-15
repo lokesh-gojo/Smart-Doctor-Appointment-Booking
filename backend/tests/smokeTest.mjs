@@ -285,6 +285,126 @@ async function runSmokeTests() {
     assert.equal(docDash.status, 200);
     assert.ok(docDash.json.data.earnings > 0);
 
+    console.log("11. Verifying walk-in token, reschedule, lobby display, notes & rating...");
+    // Walk-in token for today
+    const walkInRes = await request(baseUrl, "/api/queue/walk-in", {
+      method: "POST",
+      token: doctorToken,
+      body: {
+        slotDate: today,
+        walkInName: "Ramesh Walkin",
+        walkInPhone: "9898989898",
+        reason: "Fever check",
+      },
+    });
+    assert.equal(walkInRes.status, 201);
+    assert.equal(walkInRes.json.data.tokenNumber, 6);
+
+    // Public lobby display hides email/phone and shows masked names
+    const lobbyRes = await request(
+      baseUrl,
+      `/api/queue/display/${primaryDoctor._id}/${today}`
+    );
+    assert.equal(lobbyRes.status, 200);
+    const walkInToken = lobbyRes.json.data.tokens.find((t) => t.tokenNumber === 6);
+    assert.equal(walkInToken.maskedName, "Ramesh W.");
+    assert.equal(walkInToken.email, undefined);
+    assert.equal(walkInToken.phone, undefined);
+
+    // Book & pay a fresh slot, then reschedule to next day (must preserve PAID status)
+    const tomorrow = getLocalDateString(new Date(Date.now() + 86400000));
+    const preReschedBook = await request(baseUrl, "/api/appointments/book", {
+      method: "POST",
+      token: patientToken,
+      body: {
+        doctorId: primaryDoctor._id,
+        slotDate: today,
+        slotTime: "04:00 pm",
+        reason: "Annual checkup",
+      },
+    });
+    assert.equal(preReschedBook.status, 201);
+    const reschedId = preReschedBook.json.data.appointment._id;
+
+    const ord2 = await request(baseUrl, "/api/payments/create-order", {
+      method: "POST",
+      token: patientToken,
+      body: { appointmentId: reschedId },
+    });
+    await request(baseUrl, "/api/payments/verify", {
+      method: "POST",
+      token: patientToken,
+      body: {
+        appointmentId: reschedId,
+        razorpay_order_id: ord2.json.data.order.id,
+        mockMode: true,
+      },
+    });
+
+    const reschedRes = await request(
+      baseUrl,
+      `/api/appointments/${reschedId}/reschedule`,
+      {
+        method: "PATCH",
+        token: patientToken,
+        body: { slotDate: tomorrow, slotTime: "10:00 am" },
+      }
+    );
+    assert.equal(reschedRes.status, 200);
+    assert.equal(reschedRes.json.data.appointment.slotDate, tomorrow);
+    assert.equal(reschedRes.json.data.appointment.paymentStatus, "PAID");
+
+    // Old slot 04:00 pm on today should be freed for re-booking
+    const freedSlotBook = await request(baseUrl, "/api/appointments/book", {
+      method: "POST",
+      token: patientToken,
+      body: {
+        doctorId: primaryDoctor._id,
+        slotDate: today,
+        slotTime: "04:00 pm",
+      },
+    });
+    assert.equal(freedSlotBook.status, 201);
+
+    // Doctor completes appointment with consultation notes, then patient rates it
+    const completeRes = await request(
+      baseUrl,
+      `/api/doctor/appointments/${reschedId}/complete`,
+      {
+        method: "PATCH",
+        token: doctorToken,
+        body: { consultationNotes: "Prescribed Vitamin D3 once weekly for 8 weeks." },
+      }
+    );
+    assert.equal(completeRes.status, 200);
+    assert.ok(completeRes.json.data.appointment.consultationNotes.includes("Vitamin D3"));
+
+    const reviewRes = await request(
+      baseUrl,
+      `/api/appointments/${reschedId}/review`,
+      {
+        method: "POST",
+        token: patientToken,
+        body: { rating: 5, reviewText: "Very attentive and clear advice." },
+      }
+    );
+    assert.equal(reviewRes.status, 200);
+    assert.equal(reviewRes.json.data.ratingAvg, 5);
+    assert.equal(reviewRes.json.data.ratingCount, 1);
+
+    // Verify SSE stream endpoint sends initial status event
+    const sseController = new AbortController();
+    const sseRes = await fetch(
+      `${baseUrl}/api/queue/stream/${freedSlotBook.json.data.appointment._id}?token=${encodeURIComponent(patientToken)}`,
+      { signal: sseController.signal }
+    );
+    assert.equal(sseRes.status, 200);
+    const reader = sseRes.body.getReader();
+    const firstChunk = await reader.read();
+    const chunkText = new TextDecoder().decode(firstChunk.value);
+    assert.ok(chunkText.includes("event: status"), "SSE should emit status event");
+    sseController.abort();
+
     console.log("ALL SMOKE TESTS PASSED SUCCESSFULLY!");
   } finally {
     await new Promise((resolve) => server.close(resolve));

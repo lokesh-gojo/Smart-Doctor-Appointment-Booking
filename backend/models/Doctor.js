@@ -32,6 +32,8 @@ const doctorSchema = new mongoose.Schema(
     available: { type: Boolean, default: true },
     fees: { type: Number, required: true, min: 0 },
     avgConsultMins: { type: Number, default: 15, min: 5, max: 60 },
+    ratingAvg: { type: Number, default: 0, min: 0, max: 5 },
+    ratingCount: { type: Number, default: 0, min: 0 },
     address: {
       line1: { type: String, default: "" },
       line2: { type: String, default: "" },

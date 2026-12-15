@@ -2,6 +2,7 @@ import Appointment from "../models/Appointment.js";
 import Doctor from "../models/Doctor.js";
 import QueueState from "../models/QueueState.js";
 import { AppError } from "../middleware/errorHandler.js";
+import { emitQueueUpdate } from "../utils/queueEvents.js";
 
 function getLocalDateString(date = new Date()) {
   const year = date.getFullYear();
@@ -13,9 +14,10 @@ function getLocalDateString(date = new Date()) {
 export async function getDoctorDashboard(req, res, next) {
   try {
     const doctorId = req.auth.sub;
-    const today = typeof req.query.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
-      ? req.query.date
-      : getLocalDateString();
+    const today =
+      typeof req.query.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
+        ? req.query.date
+        : getLocalDateString();
 
     const doctor = await Doctor.findById(doctorId).select("-passwordHash");
     if (!doctor) {
@@ -28,15 +30,21 @@ export async function getDoctorDashboard(req, res, next) {
 
     let earnings = 0;
     let completedCount = 0;
+    let noShowCount = 0;
+    let cancelledCount = 0;
     const uniquePatientIds = new Set();
 
     for (const appt of appointments) {
       if (appt.patientId?._id) {
         uniquePatientIds.add(String(appt.patientId._id));
+      } else if (appt.walkInName) {
+        uniquePatientIds.add(`walkin:${appt.walkInName}:${appt.walkInPhone}`);
       }
-      if (appt.queueStatus === "COMPLETED") {
-        completedCount += 1;
-      }
+
+      if (appt.queueStatus === "COMPLETED") completedCount += 1;
+      if (appt.queueStatus === "NO_SHOW") noShowCount += 1;
+      if (appt.queueStatus === "CANCELLED") cancelledCount += 1;
+
       const isBillable =
         appt.paymentStatus === "PAID" ||
         (appt.queueStatus === "COMPLETED" && appt.paymentStatus !== "REFUNDED");
@@ -44,6 +52,10 @@ export async function getDoctorDashboard(req, res, next) {
         earnings += appt.amount;
       }
     }
+
+    const finalized = completedCount + noShowCount + cancelledCount;
+    const completionRate =
+      finalized > 0 ? Math.round((completedCount / finalized) * 100) : 100;
 
     const todayAppts = appointments.filter((a) => a.slotDate === today);
     const todayWaitingCount = todayAppts.filter(
@@ -69,6 +81,9 @@ export async function getDoctorDashboard(req, res, next) {
         earnings,
         totalAppointments: appointments.length,
         completedCount,
+        noShowCount,
+        cancelledCount,
+        completionRate,
         uniquePatients: uniquePatientIds.size,
         todaySummary: {
           slotDate: today,
@@ -120,6 +135,14 @@ export async function completeAppointment(req, res, next) {
       );
     }
 
+    const notes =
+      typeof req.body?.consultationNotes === "string"
+        ? req.body.consultationNotes.trim()
+        : "";
+    if (notes) {
+      appointment.consultationNotes = notes;
+    }
+
     appointment.queueStatus = "COMPLETED";
     await appointment.save();
 
@@ -131,6 +154,8 @@ export async function completeAppointment(req, res, next) {
       },
       { $set: { currentToken: 0 } }
     );
+
+    emitQueueUpdate(appointment.doctorId, appointment.slotDate);
 
     const updated = await Appointment.findById(appointment._id).populate(
       "patientId",

@@ -6,6 +6,9 @@ import {
   UserX,
   RefreshCw,
   RotateCcw,
+  UserPlus,
+  Tv,
+  FileText,
 } from "lucide-react";
 import axiosClient from "../../api/axiosClient";
 import { useStaffAuth } from "../../context/StaffAuthContext";
@@ -27,7 +30,21 @@ export default function LiveQueueControl() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
+  // Walk-in modal state
+  const [walkInOpen, setWalkInOpen] = useState(false);
+  const [walkInForm, setWalkInForm] = useState({
+    walkInName: "",
+    walkInPhone: "",
+    reason: "",
+  });
+
+  // Consultation notes modal state
+  const [completeTarget, setCompleteTarget] = useState(null);
+  const [consultNotes, setConsultNotes] = useState("");
+
   const doctorId = profile?._id;
+  const patientPortalUrl =
+    import.meta.env.VITE_PATIENT_PORTAL_URL || "http://localhost:5173";
 
   const fetchQueue = useCallback(async () => {
     if (!doctorId) return;
@@ -92,12 +109,45 @@ export default function LiveQueueControl() {
     }
   };
 
-  const handleComplete = async (appointmentId) => {
+  const handleAddWalkIn = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setFeedback({ type: "", text: "" });
+    try {
+      const res = await axiosClient.post("/api/queue/walk-in", {
+        slotDate,
+        walkInName: walkInForm.walkInName,
+        walkInPhone: walkInForm.walkInPhone,
+        reason: walkInForm.reason,
+      });
+      setWalkInOpen(false);
+      setWalkInForm({ walkInName: "", walkInPhone: "", reason: "" });
+      setFeedback({
+        type: "success",
+        text: res.data?.message || "Walk-in patient added",
+      });
+      await fetchQueue();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.response?.data?.message || "Could not add walk-in patient",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmComplete = async (e) => {
+    e.preventDefault();
+    if (!completeTarget) return;
     setBusy(true);
     try {
       const res = await axiosClient.patch(
-        `/api/doctor/appointments/${appointmentId}/complete`
+        `/api/doctor/appointments/${completeTarget._id}/complete`,
+        { consultationNotes: consultNotes.trim() }
       );
+      setCompleteTarget(null);
+      setConsultNotes("");
       setFeedback({
         type: "success",
         text: res.data?.message || "Marked completed",
@@ -144,17 +194,36 @@ export default function LiveQueueControl() {
             Live Queue Control
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">
-            Call patients in order, broadcast delays, and manage no-shows in real time.
+            Call patients in order, add walk-ins, broadcast delays, and attach consultation notes.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <input
             type="date"
             value={slotDate}
             onChange={(e) => setSlotDate(e.target.value)}
             className="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-primary"
           />
+          <button
+            type="button"
+            onClick={() => setWalkInOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-soft-tint text-primary border border-[#C9D8FF] text-sm font-medium hover:bg-primary hover:text-white transition-colors"
+          >
+            <UserPlus className="w-4 h-4" />
+            Add Walk-In
+          </button>
+          {doctorId && (
+            <a
+              href={`${patientPortalUrl}/queue-display/${doctorId}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-700 hover:border-primary hover:text-primary"
+            >
+              <Tv className="w-4 h-4" />
+              Lobby Display
+            </a>
+          )}
           <button
             type="button"
             onClick={fetchQueue}
@@ -260,7 +329,7 @@ export default function LiveQueueControl() {
             <tr>
               <th className="py-3.5 px-4">Token #</th>
               <th className="py-3.5 px-4">Patient</th>
-              <th className="py-3.5 px-4">Slot Time</th>
+              <th className="py-3.5 px-4">Slot / Type</th>
               <th className="py-3.5 px-4">Payment</th>
               <th className="py-3.5 px-4">Queue Status</th>
               <th className="py-3.5 px-4 text-right">Actions</th>
@@ -284,6 +353,14 @@ export default function LiveQueueControl() {
                 const isActive = ["WAITING", "IN_PROGRESS"].includes(
                   appt.queueStatus
                 );
+                const patientName =
+                  appt.patientId?.name || appt.walkInName || "Patient";
+                const patientSub =
+                  appt.patientId?.phone ||
+                  appt.walkInPhone ||
+                  appt.patientId?.email ||
+                  "";
+
                 return (
                   <tr
                     key={appt._id}
@@ -297,12 +374,22 @@ export default function LiveQueueControl() {
                       #{appt.tokenNumber}
                     </td>
                     <td className="py-3.5 px-4">
-                      <p className="font-medium text-gray-900">
-                        {appt.patientId?.name || "Patient"}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        {appt.patientId?.phone || appt.patientId?.email}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium text-gray-900">{patientName}</p>
+                        {appt.visitType === "WALK_IN" && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+                            Walk-In
+                          </span>
+                        )}
+                      </div>
+                      {patientSub && (
+                        <p className="text-xs text-gray-500">{patientSub}</p>
+                      )}
+                      {appt.reason && (
+                        <p className="text-xs text-gray-600 mt-0.5">
+                          Reason: {appt.reason}
+                        </p>
+                      )}
                     </td>
                     <td className="py-3.5 px-4">{appt.slotTime}</td>
                     <td className="py-3.5 px-4">
@@ -339,7 +426,10 @@ export default function LiveQueueControl() {
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => handleComplete(appt._id)}
+                            onClick={() => {
+                              setCompleteTarget(appt);
+                              setConsultNotes(appt.consultationNotes || "");
+                            }}
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium hover:bg-emerald-100 disabled:opacity-50"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -366,6 +456,150 @@ export default function LiveQueueControl() {
           </tbody>
         </table>
       </div>
+
+      {/* Add Walk-In Patient Modal */}
+      {walkInOpen && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleAddWalkIn}
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 text-sm"
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <h3 className="text-lg font-semibold text-gray-900">
+                Add Walk-In Patient ({slotDate})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setWalkInOpen(false)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                Close
+              </button>
+            </div>
+
+            <div>
+              <label className="block font-medium text-gray-700 mb-1">
+                Patient Name
+              </label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                value={walkInForm.walkInName}
+                onChange={(e) =>
+                  setWalkInForm({ ...walkInForm, walkInName: e.target.value })
+                }
+                placeholder="Ramesh Kumar"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div>
+              <label className="block font-medium text-gray-700 mb-1">
+                Phone Number (Optional)
+              </label>
+              <input
+                type="text"
+                value={walkInForm.walkInPhone}
+                onChange={(e) =>
+                  setWalkInForm({ ...walkInForm, walkInPhone: e.target.value })
+                }
+                placeholder="+91 98765 43210"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div>
+              <label className="block font-medium text-gray-700 mb-1">
+                Symptoms / Reason (Optional)
+              </label>
+              <input
+                type="text"
+                value={walkInForm.reason}
+                onChange={(e) =>
+                  setWalkInForm({ ...walkInForm, reason: e.target.value })
+                }
+                placeholder="High fever, headache"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setWalkInOpen(false)}
+                className="flex-1 py-2.5 rounded-xl border border-gray-300 text-gray-700 font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex-1 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white font-medium disabled:opacity-50"
+              >
+                Issue Walk-In Token
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Complete & Consultation Notes Modal */}
+      {completeTarget && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmComplete}
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 text-sm"
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-primary" />
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Complete Token #{completeTarget.tokenNumber}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCompleteTarget(null)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                Close
+              </button>
+            </div>
+
+            <div>
+              <label className="block font-medium text-gray-700 mb-1">
+                Consultation / Prescription Notes (Optional)
+              </label>
+              <textarea
+                rows={4}
+                maxLength={2000}
+                value={consultNotes}
+                onChange={(e) => setConsultNotes(e.target.value)}
+                placeholder="Diagnosis summary, prescribed medication, or follow-up instructions..."
+                className="w-full border border-gray-300 rounded-xl p-3 focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setCompleteTarget(null)}
+                className="flex-1 py-2.5 rounded-xl border border-gray-300 text-gray-700 font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium disabled:opacity-50"
+              >
+                Mark Completed
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

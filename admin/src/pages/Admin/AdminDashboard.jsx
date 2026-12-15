@@ -1,8 +1,10 @@
 import { useEffect, useState, useCallback } from "react";
-import { Stethoscope, CalendarDays, Users, Clock, XCircle } from "lucide-react";
+import { Stethoscope, CalendarDays, Users, Clock, XCircle, IndianRupee, CheckCircle2, UserX } from "lucide-react";
 import axiosClient from "../../api/axiosClient";
+import { useStaffAuth } from "../../context/StaffAuthContext";
 
 export default function AdminDashboard() {
+  const { currencySymbol } = useStaffAuth();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -70,7 +72,7 @@ export default function AdminDashboard() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {cards.map(({ label, value, icon: Icon, tint }) => (
           <div
@@ -86,6 +88,46 @@ export default function AdminDashboard() {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Operational Analytics Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white p-4 rounded-xl border border-gray-200 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-gray-500">Paid Revenue</p>
+            <p className="text-xl font-bold text-gray-900 mt-0.5">
+              {currencySymbol}
+              {stats.totalRevenue || 0}
+            </p>
+          </div>
+          <IndianRupee className="w-6 h-6 text-emerald-500" />
+        </div>
+
+        <div className="bg-white p-4 rounded-xl border border-gray-200 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-gray-500">Completion Rate</p>
+            <p className="text-xl font-bold text-gray-900 mt-0.5">
+              {stats.completionRate || 0}%{" "}
+              <span className="text-xs font-normal text-gray-500">
+                ({stats.completedCount || 0} completed)
+              </span>
+            </p>
+          </div>
+          <CheckCircle2 className="w-6 h-6 text-primary" />
+        </div>
+
+        <div className="bg-white p-4 rounded-xl border border-gray-200 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-gray-500">No-Show Rate</p>
+            <p className="text-xl font-bold text-gray-900 mt-0.5">
+              {stats.noShowRate || 0}%{" "}
+              <span className="text-xs font-normal text-gray-500">
+                ({stats.noShowCount || 0} missed)
+              </span>
+            </p>
+          </div>
+          <UserX className="w-6 h-6 text-amber-500" />
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
@@ -117,8 +159,8 @@ export default function AdminDashboard() {
                       </span>
                     </p>
                     <p className="text-xs text-gray-500 truncate">
-                      Patient: {appt.patientId?.name} &bull; {appt.slotDate} at{" "}
-                      {appt.slotTime}
+                      Patient: {appt.patientId?.name || appt.walkInName || "Walk-In"} &bull;{" "}
+                      {appt.slotDate} at {appt.slotTime}
                     </p>
                   </div>
                 </div>

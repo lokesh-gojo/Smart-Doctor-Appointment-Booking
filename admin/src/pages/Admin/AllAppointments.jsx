@@ -81,7 +81,7 @@ export default function AllAppointments() {
                 <tr key={appt._id} className="hover:bg-gray-50">
                   <td className="py-3 px-4 text-gray-500">{index + 1}</td>
                   <td className="py-3 px-4 font-medium text-gray-900">
-                    {appt.patientId?.name || "Patient"}
+                    {appt.patientId?.name || appt.walkInName || "Walk-In Patient"}
                   </td>
                   <td className="py-3 px-4">{calculateAge(appt.patientId?.dob)}</td>
                   <td className="py-3 px-4 whitespace-nowrap">

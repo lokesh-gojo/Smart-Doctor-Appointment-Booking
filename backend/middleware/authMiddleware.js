@@ -4,18 +4,19 @@ export function requireAuth(...allowedRoles) {
   return (req, res, next) => {
     try {
       const authHeader = req.headers.authorization || "";
-      if (!authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({
-          success: false,
-          message: "Authentication required",
-        });
+      let token = "";
+
+      if (authHeader.startsWith("Bearer ")) {
+        token = authHeader.slice(7).trim();
+      } else if (typeof req.query?.token === "string" && req.query.token.trim()) {
+        // Supports browser EventSource SSE connections that cannot set Authorization headers
+        token = req.query.token.trim();
       }
 
-      const token = authHeader.slice(7).trim();
       if (!token) {
         return res.status(401).json({
           success: false,
-          message: "Authentication token missing",
+          message: "Authentication required",
         });
       }
 
@@ -33,7 +34,7 @@ export function requireAuth(...allowedRoles) {
       }
 
       return next();
-    } catch (error) {
+    } catch {
       return res.status(401).json({
         success: false,
         message: "Invalid or expired authentication token",

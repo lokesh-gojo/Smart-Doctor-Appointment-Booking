@@ -90,7 +90,8 @@ export default function DoctorDashboard() {
           </h2>
           <p className="text-xs text-white/80 mt-1">
             Waiting: {data.todaySummary?.waitingCount || 0} &bull; Delay:{" "}
-            {data.todaySummary?.delayMinutes || 0} mins
+            {data.todaySummary?.delayMinutes || 0} mins &bull; Completion Rate:{" "}
+            {data.completionRate ?? 100}%
           </p>
         </div>
         <Link
@@ -125,7 +126,7 @@ export default function DoctorDashboard() {
               >
                 <div>
                   <p className="font-medium text-sm text-gray-900">
-                    {appt.patientId?.name || "Patient"}{" "}
+                    {appt.patientId?.name || appt.walkInName || "Walk-In Patient"}{" "}
                     <span className="text-xs text-primary font-semibold">
                       (Token #{appt.tokenNumber})
                     </span>

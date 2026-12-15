@@ -53,6 +53,32 @@ export const bookAppointmentSchema = z.object({
   doctorId: objectIdSchema,
   slotDate: dateSchema,
   slotTime: z.string().trim().min(1, "Slot time is required").max(30),
+  reason: z.string().trim().max(300).optional().default(""),
+});
+
+export const rescheduleAppointmentSchema = z.object({
+  slotDate: dateSchema,
+  slotTime: z.string().trim().min(1, "Slot time is required").max(30),
+});
+
+export const reviewAppointmentSchema = z.object({
+  rating: z.coerce.number().int().min(1, "Minimum rating is 1").max(5, "Maximum rating is 5"),
+  reviewText: z.string().trim().max(500).optional().default(""),
+});
+
+export const completeAppointmentSchema = z
+  .object({
+    consultationNotes: z.string().trim().max(2000).optional().default(""),
+  })
+  .optional()
+  .default({});
+
+export const walkInSchema = z.object({
+  slotDate: dateSchema,
+  walkInName: z.string().trim().min(2, "Patient name is required").max(100),
+  walkInPhone: z.string().trim().max(20).optional().default(""),
+  reason: z.string().trim().max(300).optional().default(""),
+  doctorId: objectIdSchema.optional(),
 });
 
 export const createOrderSchema = z.object({

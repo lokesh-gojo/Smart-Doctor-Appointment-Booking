@@ -1,9 +1,21 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { CreditCard, XCircle, Radio, CheckCircle2, ShieldCheck } from "lucide-react";
+import {
+  CreditCard,
+  XCircle,
+  Radio,
+  CheckCircle2,
+  ShieldCheck,
+  CalendarPlus,
+  CalendarClock,
+  FileText,
+  Star,
+} from "lucide-react";
 import axiosClient from "../api/axiosClient";
 import { useAuth } from "../context/AuthContext";
+import brandConfig from "../config/brandConfig";
 import LiveQueueTracker from "../components/LiveQueueTracker";
+import { downloadAppointmentICS } from "../utils/calendarExport";
 
 const QUEUE_BADGE_STYLES = {
   WAITING: "bg-amber-50 text-amber-700 border-amber-200",
@@ -19,6 +31,32 @@ const PAYMENT_BADGE_STYLES = {
   REFUNDED: "bg-purple-50 text-purple-700 border-purple-200",
 };
 
+const DAYS_OF_WEEK = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+const ALL_TIME_SLOTS = [
+  "10:00 am",
+  "10:30 am",
+  "11:00 am",
+  "11:30 am",
+  "12:00 pm",
+  "12:30 pm",
+  "02:00 pm",
+  "02:30 pm",
+  "03:00 pm",
+  "03:30 pm",
+  "04:00 pm",
+  "04:30 pm",
+  "05:00 pm",
+  "05:30 pm",
+  "06:00 pm",
+];
+
+function formatLocalYMD(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 export default function MyAppointments() {
   const { isAuthenticated, currencySymbol, fetchDoctors } = useAuth();
   const navigate = useNavigate();
@@ -29,6 +67,30 @@ export default function MyAppointments() {
   const [actionLoading, setActionLoading] = useState("");
   const [message, setMessage] = useState({ type: "", text: "" });
   const [mockCheckout, setMockCheckout] = useState(null);
+
+  // Reschedule modal state
+  const [rescheduleTarget, setRescheduleTarget] = useState(null);
+  const [rescheduleDoctor, setRescheduleDoctor] = useState(null);
+  const [reschedDayIdx, setReschedDayIdx] = useState(0);
+  const [reschedSlot, setReschedSlot] = useState("");
+
+  // Rating modal state
+  const [reviewTarget, setReviewTarget] = useState(null);
+  const [ratingValue, setRatingValue] = useState(5);
+  const [reviewText, setReviewText] = useState("");
+
+  const days = useMemo(() => {
+    const today = new Date();
+    return Array.from({ length: 7 }, (_, i) => {
+      const dt = new Date(today);
+      dt.setDate(today.getDate() + i);
+      return {
+        dateStr: formatLocalYMD(dt),
+        dayName: DAYS_OF_WEEK[dt.getDay()],
+        dayNum: dt.getDate(),
+      };
+    });
+  }, []);
 
   const loadAppointments = useCallback(async () => {
     try {
@@ -86,6 +148,71 @@ export default function MyAppointments() {
     }
   };
 
+  const openRescheduleModal = async (appt) => {
+    setRescheduleTarget(appt);
+    setReschedDayIdx(0);
+    setReschedSlot("");
+    try {
+      const res = await axiosClient.get(`/api/doctors/${appt.doctorId?._id}`);
+      setRescheduleDoctor(res.data?.data?.doctor || null);
+    } catch {
+      setRescheduleDoctor(null);
+    }
+  };
+
+  const confirmReschedule = async () => {
+    if (!rescheduleTarget || !reschedSlot) return;
+    const targetDate = days[reschedDayIdx]?.dateStr;
+    setActionLoading(rescheduleTarget._id);
+    setMessage({ type: "", text: "" });
+    try {
+      const res = await axiosClient.patch(
+        `/api/appointments/${rescheduleTarget._id}/reschedule`,
+        {
+          slotDate: targetDate,
+          slotTime: reschedSlot,
+        }
+      );
+      setRescheduleTarget(null);
+      setMessage({
+        type: "success",
+        text: res.data?.message || "Appointment rescheduled successfully.",
+      });
+      await Promise.all([loadAppointments(), fetchDoctors()]);
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err.response?.data?.message || "Could not reschedule appointment",
+      });
+    } finally {
+      setActionLoading("");
+    }
+  };
+
+  const submitReview = async (e) => {
+    e.preventDefault();
+    if (!reviewTarget) return;
+    setActionLoading(reviewTarget._id);
+    try {
+      await axiosClient.post(`/api/appointments/${reviewTarget._id}/review`, {
+        rating: ratingValue,
+        reviewText: reviewText.trim(),
+      });
+      setReviewTarget(null);
+      setReviewText("");
+      setRatingValue(5);
+      setMessage({ type: "success", text: "Thank you for your feedback!" });
+      await Promise.all([loadAppointments(), fetchDoctors()]);
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err.response?.data?.message || "Could not submit review",
+      });
+    } finally {
+      setActionLoading("");
+    }
+  };
+
   const handlePayOnline = async (appointment) => {
     setActionLoading(appointment._id);
     setMessage({ type: "", text: "" });
@@ -115,7 +242,7 @@ export default function MyAppointments() {
         key: keyId,
         amount: order.amount,
         currency: order.currency,
-        name: "MediQueue",
+        name: brandConfig.appName,
         description: `Consultation with ${appointment.doctorId?.name || "Doctor"}`,
         order_id: order.id,
         handler: async (response) => {
@@ -173,6 +300,10 @@ export default function MyAppointments() {
     }
   };
 
+  const reschedActiveDate = days[reschedDayIdx]?.dateStr;
+  const reschedBookedSlots =
+    rescheduleDoctor?.slotsBooked?.[reschedActiveDate] || [];
+
   return (
     <div className="py-6">
       <div className="flex items-center justify-between pb-3 border-b border-gray-200">
@@ -224,8 +355,10 @@ export default function MyAppointments() {
             const canPay =
               appt.paymentStatus === "PENDING" &&
               ["WAITING", "IN_PROGRESS"].includes(appt.queueStatus);
-            const canCancel = appt.queueStatus === "WAITING";
+            const canCancelOrReschedule = appt.queueStatus === "WAITING";
             const canTrack = ["WAITING", "IN_PROGRESS"].includes(appt.queueStatus);
+            const canRate =
+              appt.queueStatus === "COMPLETED" && appt.rating === null;
 
             return (
               <div key={appt._id} className="py-5">
@@ -255,6 +388,12 @@ export default function MyAppointments() {
                         <span className="font-medium text-gray-900">Date &amp; Time:</span>{" "}
                         {appt.slotDate} | {appt.slotTime}
                       </p>
+                      {appt.reason && (
+                        <p className="text-xs text-gray-500">
+                          <span className="font-medium text-gray-700">Reason:</span>{" "}
+                          {appt.reason}
+                        </p>
+                      )}
                       <div className="flex flex-wrap items-center gap-2 pt-1.5">
                         <span className="text-sm font-semibold text-gray-900">
                           Fee: {currencySymbol}
@@ -276,12 +415,28 @@ export default function MyAppointments() {
                         >
                           {appt.queueStatus.replace("_", " ")}
                         </span>
+                        {appt.rating !== null && (
+                          <span className="inline-flex items-center gap-1 text-xs px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-medium">
+                            <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
+                            Rated {appt.rating}/5
+                          </span>
+                        )}
                       </div>
+
+                      {appt.consultationNotes && (
+                        <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900 flex items-start gap-2 max-w-xl">
+                          <FileText className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          <div>
+                            <span className="font-semibold">Doctor Notes: </span>
+                            {appt.consultationNotes}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
                   {/* Action Buttons */}
-                  <div className="flex flex-wrap md:flex-col gap-2.5 md:min-w-[190px]">
+                  <div className="flex flex-wrap md:flex-col gap-2 md:min-w-[195px]">
                     {canTrack && (
                       <button
                         type="button"
@@ -309,15 +464,49 @@ export default function MyAppointments() {
                       </button>
                     )}
 
-                    {canCancel && (
+                    {canCancelOrReschedule && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => downloadAppointmentICS(appt, brandConfig.appName)}
+                          className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-xs font-medium border border-gray-200 text-gray-700 hover:border-primary hover:text-primary transition-colors"
+                        >
+                          <CalendarPlus className="w-3.5 h-3.5" />
+                          Add to Calendar (.ics)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionLoading === appt._id}
+                          onClick={() => openRescheduleModal(appt)}
+                          className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-xs font-medium border border-gray-200 text-gray-700 hover:border-primary hover:text-primary transition-colors"
+                        >
+                          <CalendarClock className="w-3.5 h-3.5" />
+                          Reschedule
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionLoading === appt._id}
+                          onClick={() => handleCancel(appt._id)}
+                          className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-xs font-medium border border-gray-300 text-gray-700 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors disabled:opacity-50"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          Cancel Appointment
+                        </button>
+                      </>
+                    )}
+
+                    {canRate && (
                       <button
                         type="button"
-                        disabled={actionLoading === appt._id}
-                        onClick={() => handleCancel(appt._id)}
-                        className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-sm font-medium border border-gray-300 text-gray-700 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors disabled:opacity-50"
+                        onClick={() => {
+                          setReviewTarget(appt);
+                          setRatingValue(5);
+                          setReviewText("");
+                        }}
+                        className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-sm font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
                       >
-                        <XCircle className="w-4 h-4" />
-                        Cancel Appointment
+                        <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
+                        Rate Doctor
                       </button>
                     )}
                   </div>
@@ -403,6 +592,147 @@ export default function MyAppointments() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Reschedule Modal */}
+      {rescheduleTarget && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-5">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <h3 className="text-lg font-semibold text-gray-900">
+                Reschedule {rescheduleTarget.doctorId?.name}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRescheduleTarget(null)}
+                className="text-gray-400 hover:text-gray-600 text-sm"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {days.map((day, idx) => (
+                <button
+                  key={day.dateStr}
+                  type="button"
+                  onClick={() => {
+                    setReschedDayIdx(idx);
+                    setReschedSlot("");
+                  }}
+                  className={`py-2.5 px-3.5 rounded-xl border text-center min-w-[60px] text-xs ${
+                    reschedDayIdx === idx
+                      ? "bg-primary text-white border-primary"
+                      : "bg-white text-gray-700 border-gray-200"
+                  }`}
+                >
+                  <p>{day.dayName}</p>
+                  <p className="font-bold text-sm mt-0.5">{day.dayNum}</p>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto">
+              {ALL_TIME_SLOTS.map((slot) => {
+                const isBooked = reschedBookedSlots.includes(slot);
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    disabled={isBooked}
+                    onClick={() => setReschedSlot(slot)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs border ${
+                      isBooked
+                        ? "bg-gray-100 text-gray-400 line-through cursor-not-allowed"
+                        : reschedSlot === slot
+                        ? "bg-primary text-white border-primary"
+                        : "bg-white text-gray-700 border-gray-300 hover:border-primary"
+                    }`}
+                  >
+                    {slot}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setRescheduleTarget(null)}
+                className="flex-1 py-2.5 rounded-xl border border-gray-300 text-sm font-medium text-gray-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!reschedSlot || actionLoading === rescheduleTarget._id}
+                onClick={confirmReschedule}
+                className="flex-1 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-medium disabled:opacity-50"
+              >
+                Confirm New Slot
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rating Modal */}
+      {reviewTarget && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={submitReview}
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <h3 className="text-lg font-semibold text-gray-900">
+                Rate {reviewTarget.doctorId?.name}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReviewTarget(null)}
+                className="text-gray-400 hover:text-gray-600 text-sm"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex items-center justify-center gap-2 py-2">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setRatingValue(star)}
+                  className="p-1"
+                >
+                  <Star
+                    className={`w-8 h-8 ${
+                      star <= ratingValue
+                        ? "fill-amber-400 text-amber-500"
+                        : "text-gray-300"
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+
+            <textarea
+              rows={3}
+              maxLength={500}
+              value={reviewText}
+              onChange={(e) => setReviewText(e.target.value)}
+              placeholder="Share feedback on wait time and consultation quality (optional)..."
+              className="w-full border border-gray-300 rounded-xl p-3 text-sm focus:outline-none focus:border-primary"
+            />
+
+            <button
+              type="submit"
+              disabled={actionLoading === reviewTarget._id}
+              className="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-medium disabled:opacity-50"
+            >
+              Submit Rating
+            </button>
+          </form>
         </div>
       )}
     </div>

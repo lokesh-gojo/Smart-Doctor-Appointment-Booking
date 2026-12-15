@@ -9,18 +9,45 @@ const DEFAULT_DOCTOR_AVATAR =
 
 export async function getAdminDashboard(req, res, next) {
   try {
-    const [doctorsCount, appointmentsCount, patientsCount, activeWaitingCount, latestAppointments] =
-      await Promise.all([
-        Doctor.countDocuments(),
-        Appointment.countDocuments(),
-        User.countDocuments(),
-        Appointment.countDocuments({ queueStatus: "WAITING" }),
-        Appointment.find()
-          .populate("patientId", "name email phone dob image")
-          .populate("doctorId", "name speciality image fees")
-          .sort({ createdAt: -1 })
-          .limit(10),
-      ]);
+    const [
+      doctorsCount,
+      allAppointments,
+      patientsCount,
+      latestAppointments,
+    ] = await Promise.all([
+      Doctor.countDocuments(),
+      Appointment.find().select("amount paymentStatus queueStatus"),
+      User.countDocuments(),
+      Appointment.find()
+        .populate("patientId", "name email phone dob image")
+        .populate("doctorId", "name speciality image fees")
+        .sort({ createdAt: -1 })
+        .limit(10),
+    ]);
+
+    const appointmentsCount = allAppointments.length;
+    let activeWaitingCount = 0;
+    let completedCount = 0;
+    let noShowCount = 0;
+    let totalRevenue = 0;
+
+    for (const appt of allAppointments) {
+      if (appt.queueStatus === "WAITING") activeWaitingCount += 1;
+      if (appt.queueStatus === "COMPLETED") completedCount += 1;
+      if (appt.queueStatus === "NO_SHOW") noShowCount += 1;
+      if (appt.paymentStatus === "PAID" && appt.queueStatus !== "CANCELLED") {
+        totalRevenue += appt.amount;
+      }
+    }
+
+    const completionRate =
+      appointmentsCount > 0
+        ? Math.round((completedCount / appointmentsCount) * 100)
+        : 0;
+    const noShowRate =
+      appointmentsCount > 0
+        ? Math.round((noShowCount / appointmentsCount) * 100)
+        : 0;
 
     return res.status(200).json({
       success: true,
@@ -30,6 +57,11 @@ export async function getAdminDashboard(req, res, next) {
         appointmentsCount,
         patientsCount,
         activeWaitingCount,
+        totalRevenue,
+        completedCount,
+        noShowCount,
+        completionRate,
+        noShowRate,
         latestAppointments,
       },
     });

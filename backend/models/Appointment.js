@@ -5,8 +5,19 @@ const appointmentSchema = new mongoose.Schema(
     patientId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      required: function () {
+        return this.visitType !== "WALK_IN";
+      },
+      default: null,
     },
+    visitType: {
+      type: String,
+      enum: ["ONLINE", "WALK_IN"],
+      default: "ONLINE",
+    },
+    walkInName: { type: String, default: "", trim: true },
+    walkInPhone: { type: String, default: "", trim: true },
+    reason: { type: String, default: "", trim: true },
     doctorId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Doctor",
@@ -28,6 +39,9 @@ const appointmentSchema = new mongoose.Schema(
       enum: ["WAITING", "IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_SHOW"],
       default: "WAITING",
     },
+    consultationNotes: { type: String, default: "", trim: true },
+    rating: { type: Number, min: 1, max: 5, default: null },
+    reviewText: { type: String, default: "", trim: true },
   },
   { timestamps: true }
 );

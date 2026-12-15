@@ -1,6 +1,39 @@
-import { useEffect, useState, useCallback } from "react";
-import { RefreshCw, AlertTriangle, Clock, Users, Hash, Activity } from "lucide-react";
+import { useEffect, useState, useCallback, useRef } from "react";
+import {
+  RefreshCw,
+  AlertTriangle,
+  Clock,
+  Users,
+  Hash,
+  Activity,
+  Bell,
+  BellOff,
+} from "lucide-react";
 import axiosClient from "../api/axiosClient";
+
+function playTurnChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    [523.25, 659.25].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+      gain.gain.setValueAtTime(0.08, now + idx * 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.16);
+      osc.stop(now + idx * 0.16 + 0.35);
+    });
+  } catch {
+    // Audio playback blocked by browser autoplay policy
+  }
+}
 
 export default function LiveQueueTracker({ appointmentId, onStatusChange }) {
   const [status, setStatus] = useState(null);
@@ -8,37 +41,118 @@ export default function LiveQueueTracker({ appointmentId, onStatusChange }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [liveMode, setLiveMode] = useState("Polling (10s)");
+  const [alertsEnabled, setAlertsEnabled] = useState(true);
+  const alertedTurnRef = useRef("");
+
+  const handleIncomingStatus = useCallback(
+    (data) => {
+      if (!data) return;
+      setStatus(data);
+      setError("");
+      setLoading(false);
+      setRefreshing(false);
+      setLastUpdated(new Date());
+
+      if (onStatusChange && data.queueStatus) {
+        onStatusChange(appointmentId, data.queueStatus);
+      }
+
+      if (alertsEnabled) {
+        const alertKey =
+          data.queueStatus === "IN_PROGRESS"
+            ? "IN_PROGRESS"
+            : data.queueStatus === "WAITING" && data.patientsAhead <= 1
+            ? `AHEAD_${data.patientsAhead}`
+            : "";
+
+        if (alertKey && alertedTurnRef.current !== alertKey) {
+          alertedTurnRef.current = alertKey;
+          playTurnChime();
+          if (
+            typeof Notification !== "undefined" &&
+            Notification.permission === "granted"
+          ) {
+            const msg =
+              data.queueStatus === "IN_PROGRESS"
+                ? `Token #${data.tokenNumber}: It's your turn now with ${data.doctor?.name}!`
+                : data.patientsAhead === 0
+                ? `Token #${data.tokenNumber}: You are up next!`
+                : `Token #${data.tokenNumber}: Only 1 patient ahead of you.`;
+            new Notification("MediQueue Live Alert", { body: msg });
+          }
+        }
+      }
+    },
+    [appointmentId, alertsEnabled, onStatusChange]
+  );
 
   const fetchStatus = useCallback(
     async (isManual = false) => {
       if (isManual) setRefreshing(true);
       try {
         const res = await axiosClient.get(`/api/queue/status/${appointmentId}`);
-        const data = res.data?.data;
-        setStatus(data);
-        setError("");
-        setLastUpdated(new Date());
-        if (onStatusChange && data?.queueStatus) {
-          onStatusChange(appointmentId, data.queueStatus);
-        }
+        handleIncomingStatus(res.data?.data);
       } catch (err) {
         setError(err.response?.data?.message || "Failed to load live queue status");
-      } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [appointmentId, onStatusChange]
+    [appointmentId, handleIncomingStatus]
   );
 
   useEffect(() => {
     fetchStatus(false);
+
+    // Connect SSE stream for instant updates; keep 10s polling fallback
+    const token = localStorage.getItem("mq_patient_token");
+    const baseUrl = import.meta.env.VITE_API_URL || "http://localhost:4000";
+    let eventSource = null;
+
+    if (token && typeof EventSource !== "undefined") {
+      eventSource = new EventSource(
+        `${baseUrl}/api/queue/stream/${appointmentId}?token=${encodeURIComponent(token)}`
+      );
+      eventSource.onopen = () => setLiveMode("Live Stream + 10s Sync");
+      eventSource.addEventListener("status", (evt) => {
+        try {
+          const parsed = JSON.parse(evt.data);
+          handleIncomingStatus(parsed);
+        } catch {
+          // Ignore malformed event
+        }
+      });
+      eventSource.onerror = () => {
+        setLiveMode("Polling (10s)");
+      };
+    }
+
     const intervalId = setInterval(() => {
       fetchStatus(false);
     }, 10000);
 
-    return () => clearInterval(intervalId);
-  }, [fetchStatus]);
+    return () => {
+      clearInterval(intervalId);
+      eventSource?.close();
+    };
+  }, [appointmentId, fetchStatus, handleIncomingStatus]);
+
+  const toggleAlerts = async () => {
+    const next = !alertsEnabled;
+    setAlertsEnabled(next);
+    if (
+      next &&
+      typeof Notification !== "undefined" &&
+      Notification.permission === "default"
+    ) {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        // Ignore notification permission denial
+      }
+    }
+  };
 
   if (loading) {
     return (
@@ -85,17 +199,36 @@ export default function LiveQueueTracker({ appointmentId, onStatusChange }) {
           <h4 className="text-sm font-semibold text-gray-900">
             Live Queue Tracker
           </h4>
-          <span className="text-xs text-gray-500">
-            (Auto-updates every 10s)
+          <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+            {liveMode}
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {lastUpdated && (
-            <span className="text-xs text-gray-400">
+            <span className="text-xs text-gray-400 hidden sm:inline">
               Updated {lastUpdated.toLocaleTimeString()}
             </span>
           )}
+          <button
+            type="button"
+            onClick={toggleAlerts}
+            title="Toggle Turn Alert Chime"
+            className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-lg border transition-colors ${
+              alertsEnabled
+                ? "bg-soft-tint text-primary border-[#C9D8FF]"
+                : "bg-white text-gray-500 border-gray-200"
+            }`}
+          >
+            {alertsEnabled ? (
+              <Bell className="w-3.5 h-3.5" />
+            ) : (
+              <BellOff className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden sm:inline">
+              {alertsEnabled ? "Alerts On" : "Muted"}
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => fetchStatus(true)}

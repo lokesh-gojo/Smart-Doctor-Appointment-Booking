@@ -1,28 +1,39 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { BadgeCheck, Clock, Info, MapPin, Calendar } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  BadgeCheck,
+  Clock,
+  Info,
+  MapPin,
+  Calendar,
+  Star,
+  Tv,
+  Sun,
+  Sunset,
+  Moon,
+} from "lucide-react";
 import axiosClient from "../api/axiosClient";
 import { useAuth } from "../context/AuthContext";
 import DoctorCard from "../components/DoctorCard";
 
 const DAYS_OF_WEEK = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-const TIME_SLOTS = [
-  "10:00 am",
-  "10:30 am",
-  "11:00 am",
-  "11:30 am",
-  "12:00 pm",
-  "12:30 pm",
-  "02:00 pm",
-  "02:30 pm",
-  "03:00 pm",
-  "03:30 pm",
-  "04:00 pm",
-  "04:30 pm",
-  "05:00 pm",
-  "05:30 pm",
-  "06:00 pm",
+const SESSION_GROUPS = [
+  {
+    key: "Morning",
+    icon: Sun,
+    slots: ["10:00 am", "10:30 am", "11:00 am", "11:30 am"],
+  },
+  {
+    key: "Afternoon",
+    icon: Sunset,
+    slots: ["12:00 pm", "12:30 pm", "02:00 pm", "02:30 pm", "03:00 pm", "03:30 pm"],
+  },
+  {
+    key: "Evening",
+    icon: Moon,
+    slots: ["04:00 pm", "04:30 pm", "05:00 pm", "05:30 pm", "06:00 pm"],
+  },
 ];
 
 function formatLocalYMD(date) {
@@ -41,6 +52,7 @@ export default function DoctorBooking() {
   const [loading, setLoading] = useState(true);
   const [selectedDayIdx, setSelectedDayIdx] = useState(0);
   const [selectedSlot, setSelectedSlot] = useState("");
+  const [reason, setReason] = useState("");
   const [booking, setBooking] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
@@ -72,6 +84,7 @@ export default function DoctorBooking() {
 
   useEffect(() => {
     setSelectedSlot("");
+    setReason("");
     setFeedback({ type: "", text: "" });
     loadDoctor();
   }, [loadDoctor]);
@@ -103,11 +116,13 @@ export default function DoctorBooking() {
         doctorId: doctor._id,
         slotDate: activeDateStr,
         slotTime: selectedSlot,
+        reason: reason.trim(),
       });
 
       const tokenNum = res.data?.data?.tokenNumber;
       await Promise.all([loadDoctor(), fetchDoctors()]);
       setSelectedSlot("");
+      setReason("");
       setFeedback({
         type: "success",
         text: `Appointment confirmed! Your Token Number is #${tokenNum}. Redirecting...`,
@@ -161,20 +176,28 @@ export default function DoctorBooking() {
               {doctor.name}
               <BadgeCheck className="w-6 h-6 text-primary fill-soft-tint" />
             </h1>
-            <span
-              className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full ${
-                doctor.available
-                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                  : "bg-red-50 text-red-700 border border-red-200"
-              }`}
-            >
+            <div className="flex items-center gap-2">
+              {doctor.ratingCount > 0 && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                  {doctor.ratingAvg} ({doctor.ratingCount})
+                </span>
+              )}
               <span
-                className={`w-2 h-2 rounded-full ${
-                  doctor.available ? "bg-emerald-500" : "bg-red-500"
+                className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full ${
+                  doctor.available
+                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    : "bg-red-50 text-red-700 border border-red-200"
                 }`}
-              />
-              {doctor.available ? "Available" : "Unavailable"}
-            </span>
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    doctor.available ? "bg-emerald-500" : "bg-red-500"
+                  }`}
+                />
+                {doctor.available ? "Available" : "Unavailable"}
+              </span>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-sm mt-1.5 text-gray-600">
@@ -221,6 +244,16 @@ export default function DoctorBooking() {
               </p>
             </div>
           </div>
+
+          <div className="mt-4 pt-3 border-t border-gray-100">
+            <Link
+              to={`/queue-display/${doctor._id}`}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+            >
+              <Tv className="w-3.5 h-3.5" />
+              View Live Waiting-Room Display for Today
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -253,31 +286,56 @@ export default function DoctorBooking() {
           ))}
         </div>
 
-        {/* 30-min time slot pills */}
-        <div className="flex flex-wrap items-center gap-2.5 w-full mt-5">
-          {TIME_SLOTS.map((slot) => {
-            const isBooked = bookedForDay.includes(slot);
-            const isSelected = selectedSlot === slot;
-            return (
-              <button
-                key={slot}
-                type="button"
-                disabled={isBooked || !doctor.available}
-                onClick={() => setSelectedSlot(slot)}
-                className={`text-xs sm:text-sm font-normal px-5 py-2.5 rounded-full border transition-colors ${
-                  isBooked
-                    ? "bg-gray-100 text-gray-400 border-gray-200 line-through cursor-not-allowed"
-                    : !doctor.available
-                    ? "bg-gray-50 text-gray-400 border-gray-200 cursor-not-allowed"
-                    : isSelected
-                    ? "bg-primary text-white border-primary font-medium shadow-sm"
-                    : "bg-white text-gray-600 border-gray-300 hover:border-primary hover:text-primary"
-                }`}
-              >
-                {slot}
-              </button>
-            );
-          })}
+        {/* Session-grouped 30-min time slot pills */}
+        <div className="mt-5 space-y-4">
+          {SESSION_GROUPS.map(({ key, icon: Icon, slots }) => (
+            <div key={key}>
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">
+                <Icon className="w-3.5 h-3.5 text-primary" />
+                {key}
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {slots.map((slot) => {
+                  const isBooked = bookedForDay.includes(slot);
+                  const isSelected = selectedSlot === slot;
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      disabled={isBooked || !doctor.available}
+                      onClick={() => setSelectedSlot(slot)}
+                      className={`text-xs sm:text-sm font-normal px-5 py-2 rounded-full border transition-colors ${
+                        isBooked
+                          ? "bg-gray-100 text-gray-400 border-gray-200 line-through cursor-not-allowed"
+                          : !doctor.available
+                          ? "bg-gray-50 text-gray-400 border-gray-200 cursor-not-allowed"
+                          : isSelected
+                          ? "bg-primary text-white border-primary font-medium shadow-sm"
+                          : "bg-white text-gray-600 border-gray-300 hover:border-primary hover:text-primary"
+                      }`}
+                    >
+                      {slot}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Optional Visit Reason */}
+        <div className="mt-5 max-w-lg">
+          <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">
+            Reason for Visit / Symptoms (Optional)
+          </label>
+          <input
+            type="text"
+            maxLength={300}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. Seasonal fever for 2 days, follow-up review..."
+            className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm font-normal focus:outline-none focus:border-primary"
+          />
         </div>
 
         {feedback.text && (
