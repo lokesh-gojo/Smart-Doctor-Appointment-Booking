@@ -5,12 +5,8 @@ import {
   Clock,
   Info,
   MapPin,
-  Calendar,
   Star,
   Tv,
-  Sun,
-  Sunset,
-  Moon,
 } from "lucide-react";
 import axiosClient from "../api/axiosClient";
 import { useAuth } from "../context/AuthContext";
@@ -18,22 +14,22 @@ import DoctorCard from "../components/DoctorCard";
 
 const DAYS_OF_WEEK = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-const SESSION_GROUPS = [
-  {
-    key: "Morning",
-    icon: Sun,
-    slots: ["10:00 am", "10:30 am", "11:00 am", "11:30 am"],
-  },
-  {
-    key: "Afternoon",
-    icon: Sunset,
-    slots: ["12:00 pm", "12:30 pm", "02:00 pm", "02:30 pm", "03:00 pm", "03:30 pm"],
-  },
-  {
-    key: "Evening",
-    icon: Moon,
-    slots: ["04:00 pm", "04:30 pm", "05:00 pm", "05:30 pm", "06:00 pm"],
-  },
+const TIME_SLOTS = [
+  "10:00 am",
+  "10:30 am",
+  "11:00 am",
+  "11:30 am",
+  "12:00 pm",
+  "12:30 pm",
+  "02:00 pm",
+  "02:30 pm",
+  "03:00 pm",
+  "03:30 pm",
+  "04:00 pm",
+  "04:30 pm",
+  "05:00 pm",
+  "05:30 pm",
+  "06:00 pm",
 ];
 
 function formatLocalYMD(date) {
@@ -160,34 +156,34 @@ export default function DoctorBooking() {
 
   return (
     <div className="py-4">
-      {/* Top Doctor Profile Section */}
-      <div className="flex flex-col sm:flex-row gap-6">
-        <div className="w-full sm:w-72 shrink-0 bg-primary rounded-2xl overflow-hidden flex items-end justify-center shadow-sm">
+      {/* Top Doctor Details */}
+      <div className="flex flex-col sm:flex-row gap-4">
+        <div className="bg-[#5F6FFF] w-full sm:max-w-72 rounded-lg overflow-hidden shrink-0">
           <img
             src={doctor.image}
             alt={doctor.name}
-            className="w-full aspect-square object-cover"
+            className="w-full h-full max-h-80 object-cover object-top"
           />
         </div>
 
-        <div className="flex-1 border border-gray-300 rounded-2xl p-6 sm:p-8 bg-white">
+        <div className="flex-1 border border-[#ADADAD] rounded-lg p-8 py-7 bg-white mx-2 sm:mx-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h1 className="flex items-center gap-2 text-2xl sm:text-3xl font-semibold text-gray-900">
+            <p className="flex items-center gap-2 text-3xl font-medium text-gray-700">
               {doctor.name}
-              <BadgeCheck className="w-6 h-6 text-primary fill-soft-tint" />
-            </h1>
+              <BadgeCheck className="w-5 h-5 text-[#5F6FFF]" />
+            </p>
             <div className="flex items-center gap-2">
               {doctor.ratingCount > 0 && (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
                   {doctor.ratingAvg} ({doctor.ratingCount})
                 </span>
               )}
               <span
-                className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full ${
+                className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${
                   doctor.available
-                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                    : "bg-red-50 text-red-700 border border-red-200"
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-red-50 text-red-700"
                 }`}
               >
                 <span
@@ -200,72 +196,63 @@ export default function DoctorBooking() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-sm mt-1.5 text-gray-600">
+          <div className="flex flex-wrap items-center gap-2 mt-1 text-gray-600 text-sm">
             <p>
-              {doctor.degree} &mdash; {doctor.speciality}
+              {doctor.degree} - {doctor.speciality}
             </p>
-            <span className="py-0.5 px-2.5 border border-gray-300 text-xs rounded-full font-medium">
+            <button
+              type="button"
+              className="py-0.5 px-2 border border-gray-300 text-xs rounded-full"
+            >
               {doctor.experience}
-            </span>
+            </button>
           </div>
 
-          <div className="mt-4">
-            <p className="flex items-center gap-1.5 text-sm font-medium text-gray-900">
-              About <Info className="w-4 h-4 text-gray-400" />
+          <div>
+            <p className="flex items-center gap-1 text-sm font-medium text-[#262626] mt-3">
+              About <Info className="w-3.5 h-3.5 text-gray-500" />
             </p>
-            <p className="text-sm text-gray-600 mt-1 leading-relaxed max-w-2xl">
+            <p className="text-sm text-gray-600 max-w-[700px] mt-1 leading-relaxed">
               {doctor.about}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5 pt-4 border-t border-gray-100 text-sm">
-            <div>
-              <p className="text-gray-500 text-xs">Appointment fee</p>
-              <p className="text-gray-900 font-semibold text-base">
+          <div className="flex flex-wrap items-center gap-6 mt-4 text-sm text-gray-600 font-medium">
+            <p>
+              Appointment fee:{" "}
+              <span className="text-gray-900 font-semibold">
                 {currencySymbol}
                 {doctor.fees}
-              </p>
-            </div>
-            <div>
-              <p className="text-gray-500 text-xs flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-primary" /> Avg consult time
-              </p>
-              <p className="text-gray-900 font-semibold text-base">
-                {doctor.avgConsultMins} mins / patient
-              </p>
-            </div>
-            <div>
-              <p className="text-gray-500 text-xs flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-primary" /> Clinic Location
-              </p>
-              <p className="text-gray-800 text-xs mt-0.5">
-                {doctor.address?.line1}
-                {doctor.address?.line2 ? `, ${doctor.address.line2}` : ""}
-              </p>
-            </div>
+              </span>
+            </p>
+            <p className="flex items-center gap-1.5 text-xs text-gray-500">
+              <Clock className="w-3.5 h-3.5 text-primary" />
+              Avg consult: {doctor.avgConsultMins} mins
+            </p>
+            <p className="flex items-center gap-1 text-xs text-gray-500">
+              <MapPin className="w-3.5 h-3.5 text-primary" />
+              {doctor.address?.line1}
+              {doctor.address?.line2 ? `, ${doctor.address.line2}` : ""}
+            </p>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-gray-100">
+          <div className="mt-3">
             <Link
               to={`/queue-display/${doctor._id}`}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
             >
               <Tv className="w-3.5 h-3.5" />
-              View Live Waiting-Room Display for Today
+              View Live Waiting-Room Display
             </Link>
           </div>
         </div>
       </div>
 
       {/* Booking Slots */}
-      <div className="sm:ml-[312px] mt-8 font-medium text-gray-700">
-        <div className="flex items-center gap-2 mb-3">
-          <Calendar className="w-4 h-4 text-primary" />
-          <h2 className="text-base font-semibold text-gray-900">Booking slots</h2>
-        </div>
+      <div className="sm:ml-72 sm:pl-4 mt-8 font-medium text-[#565656]">
+        <p>Booking slots</p>
 
-        {/* 7-day horizontal date pills */}
-        <div className="flex gap-3 items-center w-full overflow-x-auto pb-2">
+        <div className="flex gap-3 items-center w-full overflow-x-auto mt-4 pb-1">
           {days.map((day, index) => (
             <button
               key={day.dateStr}
@@ -274,73 +261,58 @@ export default function DoctorBooking() {
                 setSelectedDayIdx(index);
                 setSelectedSlot("");
               }}
-              className={`text-center py-4 min-w-[68px] rounded-full cursor-pointer border transition-colors ${
+              className={`text-center py-6 min-w-16 rounded-full cursor-pointer transition-colors ${
                 selectedDayIdx === index
-                  ? "bg-primary text-white border-primary shadow-sm"
-                  : "border-gray-200 bg-white hover:border-primary/50 text-gray-700"
+                  ? "bg-[#5F6FFF] text-white"
+                  : "border border-[#DDDDDD] bg-white hover:border-[#5F6FFF]"
               }`}
             >
-              <p className="text-xs">{day.dayName}</p>
-              <p className="text-base font-semibold mt-0.5">{day.dayNum}</p>
+              <p>{day.dayName}</p>
+              <p>{day.dayNum}</p>
             </button>
           ))}
         </div>
 
-        {/* Session-grouped 30-min time slot pills */}
-        <div className="mt-5 space-y-4">
-          {SESSION_GROUPS.map(({ key, icon: Icon, slots }) => (
-            <div key={key}>
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">
-                <Icon className="w-3.5 h-3.5 text-primary" />
-                {key}
-              </p>
-              <div className="flex flex-wrap items-center gap-2.5">
-                {slots.map((slot) => {
-                  const isBooked = bookedForDay.includes(slot);
-                  const isSelected = selectedSlot === slot;
-                  return (
-                    <button
-                      key={slot}
-                      type="button"
-                      disabled={isBooked || !doctor.available}
-                      onClick={() => setSelectedSlot(slot)}
-                      className={`text-xs sm:text-sm font-normal px-5 py-2 rounded-full border transition-colors ${
-                        isBooked
-                          ? "bg-gray-100 text-gray-400 border-gray-200 line-through cursor-not-allowed"
-                          : !doctor.available
-                          ? "bg-gray-50 text-gray-400 border-gray-200 cursor-not-allowed"
-                          : isSelected
-                          ? "bg-primary text-white border-primary font-medium shadow-sm"
-                          : "bg-white text-gray-600 border-gray-300 hover:border-primary hover:text-primary"
-                      }`}
-                    >
-                      {slot}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+        <div className="flex items-center gap-3 w-full overflow-x-auto mt-4 pb-2">
+          {TIME_SLOTS.map((slot) => {
+            const isBooked = bookedForDay.includes(slot);
+            const isSelected = selectedSlot === slot;
+            return (
+              <button
+                key={slot}
+                type="button"
+                disabled={isBooked || !doctor.available}
+                onClick={() => setSelectedSlot(slot)}
+                className={`text-sm font-light shrink-0 px-5 py-2 rounded-full transition-colors ${
+                  isBooked
+                    ? "bg-gray-100 text-gray-400 border border-gray-200 line-through cursor-not-allowed"
+                    : !doctor.available
+                    ? "bg-gray-50 text-gray-400 border border-gray-200 cursor-not-allowed"
+                    : isSelected
+                    ? "bg-[#5F6FFF] text-white font-normal"
+                    : "text-[#949494] border border-[#B4B4B4] hover:border-[#5F6FFF] cursor-pointer"
+                }`}
+              >
+                {slot}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Optional Visit Reason */}
-        <div className="mt-5 max-w-lg">
-          <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">
-            Reason for Visit / Symptoms (Optional)
-          </label>
+        <div className="mt-4 max-w-md">
           <input
             type="text"
             maxLength={300}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. Seasonal fever for 2 days, follow-up review..."
-            className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm font-normal focus:outline-none focus:border-primary"
+            placeholder="Optional: reason for visit or symptoms..."
+            className="w-full border border-gray-300 rounded-full px-4 py-2 text-xs font-normal focus:outline-none focus:border-[#5F6FFF]"
           />
         </div>
 
         {feedback.text && (
           <div
-            className={`mt-5 p-3.5 rounded-xl text-sm ${
+            className={`mt-4 p-3 rounded-xl text-sm max-w-lg ${
               feedback.type === "success"
                 ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                 : "bg-red-50 text-red-700 border border-red-200"
@@ -354,10 +326,10 @@ export default function DoctorBooking() {
           type="button"
           disabled={booking || !doctor.available}
           onClick={handleBook}
-          className="bg-primary hover:bg-primary-hover text-white text-sm font-medium px-10 py-3.5 rounded-full my-6 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          className="bg-[#5F6FFF] hover:bg-[#4B5AE8] text-white text-sm font-light px-20 py-3 rounded-full my-6 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {!doctor.available
-            ? "Doctor Currently Unavailable"
+            ? "Doctor Unavailable"
             : booking
             ? "Booking..."
             : "Book an appointment"}
@@ -366,12 +338,12 @@ export default function DoctorBooking() {
 
       {/* Related Doctors */}
       {relatedDoctors.length > 0 && (
-        <section className="flex flex-col items-center gap-4 my-16 text-gray-900">
-          <h2 className="text-2xl font-semibold">Related Doctors</h2>
-          <p className="text-sm text-gray-600 text-center">
-            Other specialists in {doctor.speciality}
+        <section className="flex flex-col items-center gap-4 my-16 text-[#262626]">
+          <h2 className="text-3xl font-medium">Related Doctors</h2>
+          <p className="sm:w-1/3 text-center text-sm text-gray-600">
+            Simply browse through our extensive list of trusted doctors.
           </p>
-          <div className="w-full grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 pt-4">
+          <div className="w-full grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 pt-5 gap-y-6">
             {relatedDoctors.map((rel) => (
               <DoctorCard key={rel._id} doctor={rel} />
             ))}

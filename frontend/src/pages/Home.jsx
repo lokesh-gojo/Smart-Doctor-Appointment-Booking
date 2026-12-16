@@ -16,23 +16,23 @@ export default function Home() {
       <SpecialityMenu />
 
       {/* Top Doctors to Book */}
-      <section className="flex flex-col items-center gap-4 my-10 text-gray-900">
-        <h2 className="text-2xl sm:text-3xl font-semibold">Top Doctors to Book</h2>
-        <p className="sm:w-1/2 text-center text-sm text-gray-600">
-          Browse our trusted specialists and reserve your preferred time slot with real-time token tracking.
+      <section className="flex flex-col items-center gap-4 my-16 text-[#262626]">
+        <h2 className="text-3xl font-medium">Top Doctors to Book</h2>
+        <p className="sm:w-1/3 text-center text-sm text-gray-600">
+          Simply browse through our extensive list of trusted doctors.
         </p>
 
         {loadingDoctors ? (
           <div className="w-full grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 pt-5">
-            {Array.from({ length: 5 }).map((_, idx) => (
+            {Array.from({ length: 10 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-64 rounded-xl bg-soft-tint/50 animate-pulse border border-[#C9D8FF]"
+                className="h-72 rounded-xl bg-soft-tint/50 animate-pulse border border-[#C9D8FF]"
               />
             ))}
           </div>
         ) : (
-          <div className="w-full grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 gap-y-6 pt-5">
+          <div className="w-full grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 pt-5 gap-y-6">
             {topDoctors.map((doc) => (
               <DoctorCard key={doc._id} doctor={doc} />
             ))}
@@ -45,41 +45,37 @@ export default function Home() {
             navigate("/doctors");
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
-          className="bg-soft-tint text-gray-700 hover:bg-primary hover:text-white px-10 py-3 rounded-full mt-8 font-medium transition-colors"
+          className="bg-[#EAEFFF] text-gray-600 px-12 py-3 rounded-full mt-10 hover:bg-primary hover:text-white transition-colors"
         >
-          More Doctors
+          more
         </button>
       </section>
 
       {/* Bottom CTA Banner */}
-      <section className="flex flex-col md:flex-row items-center justify-between bg-primary rounded-2xl px-8 sm:px-12 lg:px-16 py-10 md:py-14 my-14 text-white gap-6">
-        <div className="space-y-4 max-w-xl">
-          <h3 className="text-2xl sm:text-3xl lg:text-4xl font-semibold leading-snug">
-            Book Appointment <br /> With 10+ Verified Specialists
-          </h3>
-          <p className="text-white/85 text-sm">
-            Skip the physical waiting room. Receive an instant token number and live wait-time alerts right from your phone.
-          </p>
+      <section className="flex flex-col md:flex-row bg-[#5F6FFF] rounded-lg px-6 sm:px-10 md:px-14 lg:px-12 my-20 overflow-hidden">
+        <div className="flex-1 py-8 sm:py-10 md:py-16 lg:py-20 lg:pl-5">
+          <div className="text-xl sm:text-2xl md:text-3xl lg:text-5xl font-semibold text-white leading-tight">
+            <p>Book Appointment</p>
+            <p className="mt-3">With 100+ Trusted Doctors</p>
+          </div>
           <button
             type="button"
             onClick={() => {
               navigate(isAuthenticated ? "/doctors" : "/login");
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
-            className="bg-white text-gray-800 text-sm font-medium px-8 py-3 rounded-full hover:scale-[1.02] transition-transform"
+            className="bg-white text-sm sm:text-base text-[#595959] px-8 py-3 rounded-full mt-6 hover:scale-105 transition-all"
           >
             {isAuthenticated ? "Browse Doctors" : "Create account"}
           </button>
         </div>
 
-        <div className="bg-white/10 border border-white/20 rounded-2xl p-6 w-full md:w-72 space-y-3">
-          <p className="text-xs uppercase tracking-wider text-white/80">
-            Zero Bottlenecks
-          </p>
-          <p className="text-lg font-semibold">Instant Slot Release</p>
-          <p className="text-xs text-white/80 leading-relaxed">
-            Cancelled appointments immediately free up the slot and automatically move waiting patients forward in the live queue.
-          </p>
+        <div className="hidden md:flex md:w-1/2 lg:w-[340px] relative items-end justify-end">
+          <img
+            src="/images/doctors/doc2.jpg"
+            alt="Trusted specialist"
+            className="w-72 h-72 object-cover object-top rounded-t-2xl shadow-lg"
+          />
         </div>
       </section>
     </div>

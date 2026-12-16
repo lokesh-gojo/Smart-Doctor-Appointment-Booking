@@ -7,17 +7,6 @@ import Doctor from "../models/Doctor.js";
 import Appointment from "../models/Appointment.js";
 import QueueState from "../models/QueueState.js";
 
-function makeAvatarSvg(initials, accent = "#5F6FFF") {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
-  <rect width="240" height="240" fill="#EAEFFF"/>
-  <circle cx="120" cy="92" r="44" fill="${accent}" opacity="0.18"/>
-  <circle cx="120" cy="88" r="34" fill="${accent}"/>
-  <path d="M52 214c8-42 36-64 68-64s60 22 68 64" fill="${accent}" opacity="0.88"/>
-  <text x="120" y="99" text-anchor="middle" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#FFFFFF">${initials}</text>
-</svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
 export function getLocalDateString(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -37,8 +26,7 @@ const DOCTORS_SEED = [
     fees: 500,
     avgConsultMins: 15,
     address: { line1: "17th Cross, Indiranagar", line2: "Bengaluru, Karnataka" },
-    initials: "RJ",
-    accent: "#5F6FFF",
+    image: "/images/doctors/doc1.jpg",
   },
   {
     name: "Dr. Emily Larson",
@@ -51,8 +39,7 @@ const DOCTORS_SEED = [
     fees: 650,
     avgConsultMins: 20,
     address: { line1: "24th Main, HSR Layout", line2: "Bengaluru, Karnataka" },
-    initials: "EL",
-    accent: "#4B5AE8",
+    image: "/images/doctors/doc2.jpg",
   },
   {
     name: "Dr. Sarah Patel",
@@ -65,8 +52,7 @@ const DOCTORS_SEED = [
     fees: 600,
     avgConsultMins: 15,
     address: { line1: "Link Road, Bandra West", line2: "Mumbai, Maharashtra" },
-    initials: "SP",
-    accent: "#6366F1",
+    image: "/images/doctors/doc3.jpg",
   },
   {
     name: "Dr. Christopher Lee",
@@ -79,8 +65,7 @@ const DOCTORS_SEED = [
     fees: 550,
     avgConsultMins: 15,
     address: { line1: "8th Block, Koramangala", line2: "Bengaluru, Karnataka" },
-    initials: "CL",
-    accent: "#4F46E5",
+    image: "/images/doctors/doc4.jpg",
   },
   {
     name: "Dr. Jennifer Garcia",
@@ -93,8 +78,7 @@ const DOCTORS_SEED = [
     fees: 800,
     avgConsultMins: 20,
     address: { line1: "Jubilee Hills Road No. 36", line2: "Hyderabad, Telangana" },
-    initials: "JG",
-    accent: "#5F6FFF",
+    image: "/images/doctors/doc5.jpg",
   },
   {
     name: "Dr. Andrew Williams",
@@ -107,8 +91,7 @@ const DOCTORS_SEED = [
     fees: 750,
     avgConsultMins: 20,
     address: { line1: "Park Street Clinic", line2: "Kolkata, West Bengal" },
-    initials: "AW",
-    accent: "#4338CA",
+    image: "/images/doctors/doc6.jpg",
   },
   {
     name: "Dr. Ananya Sharma",
@@ -121,8 +104,7 @@ const DOCTORS_SEED = [
     fees: 400,
     avgConsultMins: 10,
     address: { line1: "Sector 18, Connaught Place", line2: "New Delhi, Delhi" },
-    initials: "AS",
-    accent: "#5F6FFF",
+    image: "/images/doctors/doc7.jpg",
   },
   {
     name: "Dr. Priya Nair",
@@ -135,8 +117,7 @@ const DOCTORS_SEED = [
     fees: 600,
     avgConsultMins: 15,
     address: { line1: "MG Road Medical Centre", line2: "Kochi, Kerala" },
-    initials: "PN",
-    accent: "#6366F1",
+    image: "/images/doctors/doc8.jpg",
   },
   {
     name: "Dr. Vikram Mehta",
@@ -149,8 +130,7 @@ const DOCTORS_SEED = [
     fees: 700,
     avgConsultMins: 15,
     address: { line1: "CG Road, Navrangpura", line2: "Ahmedabad, Gujarat" },
-    initials: "VM",
-    accent: "#4B5AE8",
+    image: "/images/doctors/doc9.jpg",
   },
   {
     name: "Dr. Rohan Kapoor",
@@ -163,8 +143,7 @@ const DOCTORS_SEED = [
     fees: 780,
     avgConsultMins: 20,
     address: { line1: "Koregaon Park", line2: "Pune, Maharashtra" },
-    initials: "RK",
-    accent: "#4F46E5",
+    image: "/images/doctors/doc10.jpg",
   },
 ];
 
@@ -199,7 +178,7 @@ export async function seedDatabase() {
         name: doc.name,
         email: doc.email,
         passwordHash: doctorPasswordHash,
-        image: makeAvatarSvg(doc.initials, doc.accent),
+        image: doc.image,
         speciality: doc.speciality,
         degree: doc.degree,
         experience: doc.experience,
@@ -209,6 +188,9 @@ export async function seedDatabase() {
         avgConsultMins: doc.avgConsultMins,
         address: doc.address,
       });
+    } else if (existing.image?.startsWith("data:image/svg+xml")) {
+      existing.image = doc.image;
+      await existing.save();
     }
     seededDoctors.push(existing);
   }
