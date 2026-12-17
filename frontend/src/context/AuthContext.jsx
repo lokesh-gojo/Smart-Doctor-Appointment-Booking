@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { signInWithPopup, signOut } from "firebase/auth";
 import axiosClient from "../api/axiosClient";
 import brandConfig from "../config/brandConfig";
+import { auth, googleProvider, isFirebaseConfigured } from "../config/firebase";
 
 const AuthContext = createContext(null);
 
@@ -75,6 +77,21 @@ export function AuthProvider({ children }) {
     return loggedUser;
   };
 
+  const loginWithGoogle = async () => {
+    if (!isFirebaseConfigured || !auth || !googleProvider) {
+      throw new Error("Add VITE_FIREBASE_* keys to frontend/.env to enable Google Sign-In");
+    }
+    const cred = await signInWithPopup(auth, googleProvider);
+    const idToken = await cred.user.getIdToken();
+    const res = await axiosClient.post("/api/auth/firebase-login", { idToken });
+    const { token: jwt, user: loggedUser } = res.data.data;
+    localStorage.setItem("mq_patient_token", jwt);
+    localStorage.setItem("mq_patient_user", JSON.stringify(loggedUser));
+    setToken(jwt);
+    setUser(loggedUser);
+    return loggedUser;
+  };
+
   const register = async ({ name, email, password, phone }) => {
     const res = await axiosClient.post("/api/auth/register", {
       name,
@@ -101,6 +118,9 @@ export function AuthProvider({ children }) {
   const logout = () => {
     localStorage.removeItem("mq_patient_token");
     localStorage.removeItem("mq_patient_user");
+    if (auth) {
+      signOut(auth).catch(() => {});
+    }
     setToken("");
     setUser(null);
   };
@@ -116,6 +136,7 @@ export function AuthProvider({ children }) {
         currencySymbol: brandConfig.currencySymbol,
         fetchDoctors,
         login,
+        loginWithGoogle,
         register,
         logout,
         refreshProfile,

@@ -103,6 +103,15 @@ async function runSmokeTests() {
     });
     assert.equal(docAdminRes.status, 403);
 
+    // Reject forged Firebase ID token with 401
+    process.env.FIREBASE_PROJECT_ID =
+      process.env.FIREBASE_PROJECT_ID || "project-f005e1ae-34cf-4bd5-b83";
+    const badFirebaseRes = await request(baseUrl, "/api/auth/firebase-login", {
+      method: "POST",
+      body: { idToken: "eyJhbGciOiJSUzI1NiIsImtpZCI6ImZha2UifQ.eyJzdWIiOiIxMjMifQ.fake" },
+    });
+    assert.equal(badFirebaseRes.status, 401);
+
     console.log("6. Verifying booking, token generation & double-booking 409...");
     const today = getLocalDateString();
     const bookRes = await request(baseUrl, "/api/appointments/book", {

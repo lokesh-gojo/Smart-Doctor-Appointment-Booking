@@ -10,7 +10,19 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
-    passwordHash: { type: String, required: true, select: false },
+    passwordHash: {
+      type: String,
+      required: function () {
+        return this.authProvider !== "firebase";
+      },
+      select: false,
+    },
+    firebaseUid: { type: String, default: null, index: true },
+    authProvider: {
+      type: String,
+      enum: ["local", "firebase"],
+      default: "local",
+    },
     phone: { type: String, default: "" },
     gender: {
       type: String,

@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import Doctor from "../models/Doctor.js";
 import { AppError } from "../middleware/errorHandler.js";
+import { verifyFirebaseIdToken } from "../config/firebaseAdmin.js";
 
 function signToken(sub, role) {
   return jwt.sign({ sub, role }, process.env.JWT_SECRET, {
@@ -58,7 +59,7 @@ export async function login(req, res, next) {
   try {
     const { email, password } = req.body;
     const user = await User.findOne({ email }).select("+passwordHash");
-    if (!user) {
+    if (!user || !user.passwordHash) {
       throw new AppError("Invalid email or password", 401);
     }
 
@@ -79,6 +80,54 @@ export async function login(req, res, next) {
       },
     });
   } catch (err) {
+    return next(err);
+  }
+}
+
+export async function firebaseLogin(req, res, next) {
+  try {
+    const { idToken } = req.body;
+    const decoded = await verifyFirebaseIdToken(idToken);
+    if (!decoded?.email) {
+      throw new AppError("Firebase account must have a verified email", 400);
+    }
+
+    const email = decoded.email.toLowerCase();
+    let user = await User.findOne({
+      $or: [{ firebaseUid: decoded.uid }, { email }],
+    });
+
+    if (!user) {
+      user = await User.create({
+        name: decoded.name || email.split("@")[0],
+        email,
+        firebaseUid: decoded.uid,
+        authProvider: "firebase",
+        image: decoded.picture || "",
+      });
+    } else if (!user.firebaseUid) {
+      user.firebaseUid = decoded.uid;
+      if (!user.image && decoded.picture) {
+        user.image = decoded.picture;
+      }
+      await user.save();
+    }
+
+    const token = signToken(user._id.toString(), "patient");
+
+    return res.status(200).json({
+      success: true,
+      message: "Firebase login successful",
+      data: {
+        token,
+        role: "patient",
+        user: sanitizeUser(user),
+      },
+    });
+  } catch (err) {
+    if (err?.code?.startsWith?.("auth/")) {
+      return next(new AppError("Invalid or expired Firebase token", 401));
+    }
     return next(err);
   }
 }
