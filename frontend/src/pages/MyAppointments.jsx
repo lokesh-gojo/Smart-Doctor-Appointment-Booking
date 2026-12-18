@@ -10,6 +10,7 @@ import {
   CalendarClock,
   FileText,
   Star,
+  Printer,
 } from "lucide-react";
 import axiosClient from "../api/axiosClient";
 import { useAuth } from "../context/AuthContext";
@@ -62,11 +63,13 @@ export default function MyAppointments() {
   const navigate = useNavigate();
 
   const [appointments, setAppointments] = useState([]);
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [openTrackers, setOpenTrackers] = useState({});
   const [actionLoading, setActionLoading] = useState("");
   const [message, setMessage] = useState({ type: "", text: "" });
   const [mockCheckout, setMockCheckout] = useState(null);
+  const [receiptAppt, setReceiptAppt] = useState(null);
 
   // Reschedule modal state
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
@@ -304,9 +307,49 @@ export default function MyAppointments() {
   const reschedBookedSlots =
     rescheduleDoctor?.slotsBooked?.[reschedActiveDate] || [];
 
+  const filteredAppointments = useMemo(() => {
+    if (statusFilter === "UPCOMING") {
+      return appointments.filter((a) =>
+        ["WAITING", "IN_PROGRESS"].includes(a.queueStatus)
+      );
+    }
+    if (statusFilter === "COMPLETED") {
+      return appointments.filter((a) => a.queueStatus === "COMPLETED");
+    }
+    if (statusFilter === "CANCELLED") {
+      return appointments.filter((a) =>
+        ["CANCELLED", "NO_SHOW"].includes(a.queueStatus)
+      );
+    }
+    return appointments;
+  }, [appointments, statusFilter]);
+
+  const filterTabs = [
+    { key: "ALL", label: "All", count: appointments.length },
+    {
+      key: "UPCOMING",
+      label: "Upcoming",
+      count: appointments.filter((a) =>
+        ["WAITING", "IN_PROGRESS"].includes(a.queueStatus)
+      ).length,
+    },
+    {
+      key: "COMPLETED",
+      label: "Completed",
+      count: appointments.filter((a) => a.queueStatus === "COMPLETED").length,
+    },
+    {
+      key: "CANCELLED",
+      label: "Cancelled / Missed",
+      count: appointments.filter((a) =>
+        ["CANCELLED", "NO_SHOW"].includes(a.queueStatus)
+      ).length,
+    },
+  ];
+
   return (
     <div className="py-6">
-      <div className="flex items-center justify-between pb-3 border-b border-gray-200">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gray-200">
         <h1 className="text-xl sm:text-2xl font-semibold text-gray-900">
           My Appointments
         </h1>
@@ -318,6 +361,25 @@ export default function MyAppointments() {
           + Book New Appointment
         </button>
       </div>
+
+      {!loading && appointments.length > 0 && (
+        <div className="flex flex-wrap gap-2 mt-4">
+          {filterTabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setStatusFilter(tab.key)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                statusFilter === tab.key
+                  ? "bg-primary text-white border-primary"
+                  : "bg-white text-gray-600 border-gray-200 hover:border-primary"
+              }`}
+            >
+              {tab.label} ({tab.count})
+            </button>
+          ))}
+        </div>
+      )}
 
       {message.text && (
         <div
@@ -347,9 +409,13 @@ export default function MyAppointments() {
             Find a Doctor
           </button>
         </div>
+      ) : filteredAppointments.length === 0 ? (
+        <div className="my-8 p-8 text-center border border-dashed border-gray-300 rounded-2xl text-gray-500 text-sm">
+          No appointments in this category.
+        </div>
       ) : (
         <div className="mt-4 divide-y divide-gray-200">
-          {appointments.map((appt) => {
+          {filteredAppointments.map((appt) => {
             const doc = appt.doctorId || {};
             const isTracking = Boolean(openTrackers[appt._id]);
             const canPay =
@@ -509,6 +575,18 @@ export default function MyAppointments() {
                         Rate Doctor
                       </button>
                     )}
+
+                    {(appt.paymentStatus === "PAID" ||
+                      appt.queueStatus === "COMPLETED") && (
+                      <button
+                        type="button"
+                        onClick={() => setReceiptAppt(appt)}
+                        className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-xs font-medium border border-gray-200 text-gray-700 hover:border-primary hover:text-primary transition-colors"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        View Receipt / Summary
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -521,6 +599,100 @@ export default function MyAppointments() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Printable Receipt / Visit Summary Modal */}
+      {receiptAppt && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 text-sm">
+            <div className="flex items-center justify-between border-b border-gray-200 pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-gray-900">
+                  {brandConfig.appName} &mdash; Visit Receipt
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Booking ID: {receiptAppt._id}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiptAppt(null)}
+                className="text-gray-400 hover:text-gray-600 text-sm print:hidden"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 bg-[#F8F9FD] p-4 rounded-xl border border-gray-200">
+              <div>
+                <p className="text-xs text-gray-500">Doctor</p>
+                <p className="font-semibold text-gray-900">
+                  {receiptAppt.doctorId?.name}
+                </p>
+                <p className="text-xs text-gray-600">
+                  {receiptAppt.doctorId?.speciality}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-gray-500">Queue Token</p>
+                <p className="text-xl font-bold text-primary">
+                  #{receiptAppt.tokenNumber}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Appointment Date &amp; Time</p>
+                <p className="font-medium text-gray-900">
+                  {receiptAppt.slotDate} at {receiptAppt.slotTime}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-gray-500">Fee &amp; Payment</p>
+                <p className="font-semibold text-gray-900">
+                  {currencySymbol}
+                  {receiptAppt.amount} ({receiptAppt.paymentStatus})
+                </p>
+              </div>
+            </div>
+
+            {receiptAppt.razorpayPaymentId && (
+              <p className="text-xs text-gray-500">
+                Transaction Ref:{" "}
+                <span className="font-mono text-gray-700">
+                  {receiptAppt.razorpayPaymentId}
+                </span>
+              </p>
+            )}
+
+            {receiptAppt.consultationNotes && (
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                <p className="text-xs font-semibold uppercase tracking-wider mb-1">
+                  Doctor Consultation Notes
+                </p>
+                <p className="text-sm leading-relaxed">
+                  {receiptAppt.consultationNotes}
+                </p>
+              </div>
+            )}
+
+            <div className="flex gap-3 pt-2 print:hidden">
+              <button
+                type="button"
+                onClick={() => setReceiptAppt(null)}
+                className="flex-1 py-2.5 rounded-xl border border-gray-300 font-medium text-gray-700"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex-1 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white font-medium inline-flex items-center justify-center gap-2"
+              >
+                <Printer className="w-4 h-4" />
+                Print / Save PDF
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

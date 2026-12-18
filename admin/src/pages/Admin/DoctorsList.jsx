@@ -1,10 +1,13 @@
 import { useEffect, useState, useCallback } from "react";
 import axiosClient from "../../api/axiosClient";
 import { useStaffAuth } from "../../context/StaffAuthContext";
+import brandConfig from "../../config/brandConfig";
 
 export default function DoctorsList() {
   const { currencySymbol } = useStaffAuth();
   const [doctors, setDoctors] = useState([]);
+  const [specialityFilter, setSpecialityFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [togglingId, setTogglingId] = useState("");
 
@@ -43,15 +46,56 @@ export default function DoctorsList() {
     }
   };
 
+  const filteredDoctors = doctors.filter((doc) => {
+    if (specialityFilter !== "ALL" && doc.speciality !== specialityFilter) {
+      return false;
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      return (
+        doc.name.toLowerCase().includes(q) ||
+        doc.speciality.toLowerCase().includes(q) ||
+        doc.email.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
   return (
     <div className="space-y-5">
-      <h1 className="text-lg font-semibold text-gray-900">All Doctors</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-lg font-semibold text-gray-900">
+          All Doctors ({filteredDoctors.length})
+        </h1>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search doctor name or email..."
+            className="border border-gray-300 rounded-lg px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-primary"
+          />
+          <select
+            value={specialityFilter}
+            onChange={(e) => setSpecialityFilter(e.target.value)}
+            className="border border-gray-300 rounded-lg px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-primary"
+          >
+            <option value="ALL">All Specialities</option>
+            {brandConfig.specialities.map((spec) => (
+              <option key={spec} value={spec}>
+                {spec}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
 
       {loading ? (
         <div className="text-gray-500 py-8">Loading doctors...</div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-          {doctors.map((doc) => (
+          {filteredDoctors.map((doc) => (
             <div
               key={doc._id}
               className="border border-[#C9D8FF] rounded-xl overflow-hidden bg-white shadow-sm flex flex-col"

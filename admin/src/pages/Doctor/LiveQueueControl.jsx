@@ -26,6 +26,8 @@ export default function LiveQueueControl() {
   const [slotDate, setSlotDate] = useState(getTodayYMD);
   const [queueState, setQueueState] = useState(null);
   const [appointments, setAppointments] = useState([]);
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
@@ -67,6 +69,10 @@ export default function LiveQueueControl() {
   useEffect(() => {
     setLoading(true);
     fetchQueue();
+    const intervalId = setInterval(() => {
+      fetchQueue();
+    }, 10000);
+    return () => clearInterval(intervalId);
   }, [fetchQueue]);
 
   const handleCallNext = async () => {
@@ -184,6 +190,25 @@ export default function LiveQueueControl() {
 
   const currentDelay = queueState?.delayMinutes || 0;
   const currentToken = queueState?.currentToken || 0;
+
+  const filteredAppointments = appointments.filter((appt) => {
+    if (statusFilter === "ACTIVE" && !["WAITING", "IN_PROGRESS"].includes(appt.queueStatus)) {
+      return false;
+    }
+    if (statusFilter === "COMPLETED" && appt.queueStatus !== "COMPLETED") {
+      return false;
+    }
+    if (statusFilter === "MISSED" && !["CANCELLED", "NO_SHOW"].includes(appt.queueStatus)) {
+      return false;
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      const name = (appt.patientId?.name || appt.walkInName || "").toLowerCase();
+      const tok = `#${appt.tokenNumber}`;
+      return name.includes(q) || tok.includes(q);
+    }
+    return true;
+  });
 
   return (
     <div className="space-y-6">
@@ -322,6 +347,45 @@ export default function LiveQueueControl() {
         </div>
       )}
 
+      {/* Search & Status Filters */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { key: "ALL", label: "All Tokens" },
+            { key: "ACTIVE", label: "Active Queue" },
+            { key: "COMPLETED", label: "Completed" },
+            { key: "MISSED", label: "Cancelled / No-Show" },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setStatusFilter(tab.key)}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                statusFilter === tab.key
+                  ? "bg-primary text-white border-primary"
+                  : "bg-white text-gray-600 border-gray-200 hover:border-primary"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            Auto-sync 10s
+          </span>
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search patient or #token..."
+            className="border border-gray-300 rounded-lg px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-primary"
+          />
+        </div>
+      </div>
+
       {/* Ordered Token Table */}
       <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-x-auto">
         <table className="w-full text-sm text-left">
@@ -342,14 +406,14 @@ export default function LiveQueueControl() {
                   Loading queue...
                 </td>
               </tr>
-            ) : appointments.length === 0 ? (
+            ) : filteredAppointments.length === 0 ? (
               <tr>
                 <td colSpan={6} className="py-10 text-center text-gray-500">
-                  No appointments scheduled for {slotDate}.
+                  No appointments match the current filter for {slotDate}.
                 </td>
               </tr>
             ) : (
-              appointments.map((appt) => {
+              filteredAppointments.map((appt) => {
                 const isActive = ["WAITING", "IN_PROGRESS"].includes(
                   appt.queueStatus
                 );

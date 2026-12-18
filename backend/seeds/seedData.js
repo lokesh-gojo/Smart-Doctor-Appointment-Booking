@@ -213,9 +213,11 @@ export async function seedDatabase() {
   }
 
   const primaryDoctor = seededDoctors[0];
+  const secondaryDoctor = seededDoctors[1];
   const primaryPatient = seededPatients[0];
   const secondaryPatient = seededPatients[1];
   const today = getLocalDateString();
+  const yesterday = getLocalDateString(new Date(Date.now() - 86400000));
 
   const existingTodayAppts = await Appointment.countDocuments({
     doctorId: primaryDoctor._id,
@@ -262,6 +264,36 @@ export async function seedDatabase() {
       },
       { upsert: true, new: true }
     );
+  }
+
+  // Seed one completed + reviewed visit on yesterday's date for realistic initial history
+  const existingPastAppt = await Appointment.countDocuments({
+    doctorId: secondaryDoctor._id,
+    slotDate: yesterday,
+  });
+
+  if (existingPastAppt === 0) {
+    await Appointment.create({
+      patientId: primaryPatient._id,
+      doctorId: secondaryDoctor._id,
+      slotDate: yesterday,
+      slotTime: "04:00 pm",
+      amount: secondaryDoctor.fees,
+      paymentStatus: "PAID",
+      razorpayPaymentId: "pay_seed_completed_1",
+      tokenNumber: 1,
+      queueStatus: "COMPLETED",
+      reason: "Routine annual wellness follow-up",
+      consultationNotes:
+        "Vitals normal. Continue daily hydration and vitamin supplements; follow up in 3 months.",
+      rating: 5,
+      reviewText:
+        "Very minimal wait time thanks to the live token tracker, and a thorough consultation.",
+    });
+
+    await Doctor.findByIdAndUpdate(secondaryDoctor._id, {
+      $set: { ratingAvg: 5, ratingCount: 1 },
+    });
   }
 
   return {

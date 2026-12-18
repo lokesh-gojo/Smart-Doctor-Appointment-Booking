@@ -401,6 +401,12 @@ async function runSmokeTests() {
     assert.equal(reviewRes.json.data.ratingAvg, 5);
     assert.equal(reviewRes.json.data.ratingCount, 1);
 
+    const docDetailRes = await request(baseUrl, `/api/doctors/${primaryDoctor._id}`);
+    assert.equal(docDetailRes.status, 200);
+    assert.equal(docDetailRes.json.data.reviews.length, 1);
+    assert.equal(docDetailRes.json.data.reviews[0].rating, 5);
+    assert.equal(docDetailRes.json.data.reviews[0].patientName, "Aarav V.");
+
     // Verify SSE stream endpoint sends initial status event
     const sseController = new AbortController();
     const sseRes = await fetch(

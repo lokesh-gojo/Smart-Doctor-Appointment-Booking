@@ -45,6 +45,7 @@ export default function DoctorBooking() {
   const navigate = useNavigate();
 
   const [doctor, setDoctor] = useState(null);
+  const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedDayIdx, setSelectedDayIdx] = useState(0);
   const [selectedSlot, setSelectedSlot] = useState("");
@@ -70,9 +71,11 @@ export default function DoctorBooking() {
     try {
       const res = await axiosClient.get(`/api/doctors/${doctorId}`);
       setDoctor(res.data?.data?.doctor || null);
+      setReviews(res.data?.data?.reviews || []);
     } catch (err) {
       console.error("Failed to fetch doctor:", err);
       setDoctor(null);
+      setReviews([]);
     } finally {
       setLoading(false);
     }
@@ -335,6 +338,50 @@ export default function DoctorBooking() {
             : "Book an appointment"}
         </button>
       </div>
+
+      {/* Patient Reviews */}
+      {reviews.length > 0 && (
+        <section className="my-12 border-t border-gray-200 pt-8">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-xl font-semibold text-gray-900">
+                Verified Patient Reviews
+              </h2>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Average {doctor.ratingAvg} / 5 across {doctor.ratingCount}{" "}
+                {doctor.ratingCount === 1 ? "consultation" : "consultations"}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {reviews.map((rev) => (
+              <div
+                key={rev._id}
+                className="p-4 rounded-xl border border-gray-200 bg-[#F8F9FD] space-y-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-gray-900">
+                    {rev.patientName}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                    <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
+                    {rev.rating}/5
+                  </span>
+                </div>
+                {rev.reviewText && (
+                  <p className="text-sm text-gray-600 leading-relaxed">
+                    &ldquo;{rev.reviewText}&rdquo;
+                  </p>
+                )}
+                <p className="text-[11px] text-gray-400">
+                  Visited on {rev.slotDate}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Related Doctors */}
       {relatedDoctors.length > 0 && (

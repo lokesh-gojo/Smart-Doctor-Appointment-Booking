@@ -49,7 +49,13 @@ export default function Navbar() {
 
       <div className="flex items-center gap-3">
         {isAuthenticated ? (
-          <div className="relative">
+          <div className="flex items-center gap-2.5 relative">
+            <Link
+              to="/my-appointments"
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-3.5 py-1.5 rounded-full bg-soft-tint text-primary border border-[#C9D8FF] hover:bg-primary hover:text-white transition-colors"
+            >
+              My Queue
+            </Link>
             <button
               type="button"
               onClick={() => setDropdownOpen((prev) => !prev)}

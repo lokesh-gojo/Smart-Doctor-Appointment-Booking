@@ -6,6 +6,8 @@ import { useStaffAuth } from "../../context/StaffAuthContext";
 export default function DoctorAppointments() {
   const { currencySymbol } = useStaffAuth();
   const [appointments, setAppointments] = useState([]);
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
 
   const loadAppointments = useCallback(async () => {
@@ -41,9 +43,46 @@ export default function DoctorAppointments() {
     }
   };
 
+  const filteredAppointments = appointments.filter((appt) => {
+    if (statusFilter !== "ALL" && appt.queueStatus !== statusFilter) {
+      return false;
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      const pat = (appt.patientId?.name || appt.walkInName || "").toLowerCase();
+      const tok = `#${appt.tokenNumber}`;
+      return pat.includes(q) || tok.includes(q) || appt.slotDate.includes(q);
+    }
+    return true;
+  });
+
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-semibold text-gray-900">All Appointments</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-lg font-semibold text-gray-900">All Appointments</h1>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search patient, date, or #token..."
+            className="border border-gray-300 rounded-lg px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-primary"
+          />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="border border-gray-300 rounded-lg px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-primary"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="WAITING">Waiting</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="CANCELLED">Cancelled</option>
+            <option value="NO_SHOW">No-Show</option>
+          </select>
+        </div>
+      </div>
 
       <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-x-auto">
         <table className="w-full text-sm text-left">
@@ -66,14 +105,14 @@ export default function DoctorAppointments() {
                   Loading appointments...
                 </td>
               </tr>
-            ) : appointments.length === 0 ? (
+            ) : filteredAppointments.length === 0 ? (
               <tr>
                 <td colSpan={8} className="py-10 text-center text-gray-500">
-                  No appointments found.
+                  No appointments match your filter.
                 </td>
               </tr>
             ) : (
-              appointments.map((appt, idx) => (
+              filteredAppointments.map((appt, idx) => (
                 <tr key={appt._id} className="hover:bg-gray-50">
                   <td className="py-3 px-4 text-gray-500">{idx + 1}</td>
                   <td className="py-3 px-4 font-medium text-gray-900">
