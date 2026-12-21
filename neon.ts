@@ -13,7 +13,11 @@ export default defineConfig({
   },
   preview: {
     realtime: {
-      allowedOrigins: ["http://localhost:5173", "http://localhost:5174"],
+      allowedOrigins: [
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "https://smart-doctor-appointment-booking-fr.vercel.app",
+      ],
     },
   },
   branch: (branch) => {
