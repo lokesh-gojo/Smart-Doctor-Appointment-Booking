@@ -57,6 +57,15 @@ export function createApp() {
   });
   app.use("/api/auth", authLimiter);
 
+  app.get("/", (_req, res) => {
+    res.status(200).json({
+      success: true,
+      service: "MediQueue API",
+      status: "ok",
+      health: "/health",
+    });
+  });
+
   app.get("/health", (req, res) => {
     let neonFunctionUrl = null;
     try {
@@ -95,11 +104,13 @@ export function createApp() {
   return app;
 }
 
+const app = createApp();
+
 const isMainModule =
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href;
 
-if (isMainModule) {
+if (isMainModule && !process.env.VERCEL) {
   const port = Number(process.env.PORT || 4000);
   connectDB()
     .then(async () => {
@@ -107,7 +118,6 @@ if (isMainModule) {
         const { seedDatabase } = await import("./seeds/seedData.js");
         await seedDatabase();
       }
-      const app = createApp();
       app.listen(port, () => {
         console.log(`MediQueue API listening on http://localhost:${port}`);
       });
@@ -117,3 +127,5 @@ if (isMainModule) {
       process.exit(1);
     });
 }
+
+export default app;
