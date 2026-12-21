@@ -37,6 +37,9 @@ jobs:
         env:
           VITE_BASE_PATH: /Smart-Doctor-Appointment-Booking/
           VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_ADMIN_PORTAL_URL: ${{ vars.VITE_ADMIN_PORTAL_URL }}
+          VITE_NEON_REALTIME_URL: ${{ vars.VITE_NEON_REALTIME_URL }}
+          VITE_NEON_QUEUE_FUNCTION_URL: ${{ vars.VITE_NEON_QUEUE_FUNCTION_URL }}
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}

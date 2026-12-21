@@ -3,6 +3,7 @@ import HeroBanner from "../components/HeroBanner";
 import SpecialityMenu from "../components/SpecialityMenu";
 import DoctorCard from "../components/DoctorCard";
 import { useAuth } from "../context/AuthContext";
+import { assetUrl } from "../utils/assetUrl";
 
 export default function Home() {
   const { doctors, loadingDoctors, isAuthenticated } = useAuth();
@@ -72,7 +73,7 @@ export default function Home() {
 
         <div className="hidden md:flex md:w-1/2 lg:w-[340px] relative items-end justify-end">
           <img
-            src="/images/doctors/doc2.jpg"
+            src={assetUrl("/images/doctors/doc2.jpg")}
             alt="Trusted specialist"
             className="w-72 h-72 object-cover object-top rounded-t-2xl shadow-lg"
           />

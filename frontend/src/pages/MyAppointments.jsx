@@ -19,6 +19,7 @@ import { useAuth } from "../context/AuthContext";
 import brandConfig from "../config/brandConfig";
 import LiveQueueTracker from "../components/LiveQueueTracker";
 import { downloadAppointmentICS } from "../utils/calendarExport";
+import { assetUrl } from "../utils/assetUrl";
 
 const QUEUE_BADGE_STYLES = {
   WAITING: "bg-amber-50 text-amber-700 border-amber-200",
@@ -600,7 +601,7 @@ export default function MyAppointments() {
                 <div className="flex flex-col md:flex-row gap-5 md:items-center justify-between">
                   <div className="flex gap-4 items-start">
                     <img
-                      src={doc.image}
+                      src={assetUrl(doc.image)}
                       alt={doc.name}
                       className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-soft-tint object-cover shrink-0 border border-[#C8DCEB]"
                     />
@@ -851,7 +852,7 @@ export default function MyAppointments() {
             <div className="flex items-center justify-between border-b border-gray-200 pb-3">
               <div className="flex items-center gap-3">
                 <img
-                  src="/images/mediqueue-icon.png"
+                  src={assetUrl("/images/mediqueue-icon.png")}
                   alt={brandConfig.appName}
                   className="w-10 h-10 object-contain shrink-0"
                 />

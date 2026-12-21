@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import brandConfig from "../config/brandConfig";
+import { assetUrl } from "../utils/assetUrl";
 
 export default function Footer() {
   return (
@@ -8,7 +9,7 @@ export default function Footer() {
         <div>
           <Link to="/" className="inline-block mb-4">
             <img
-              src="/images/mediqueue-logo.png"
+              src={assetUrl("/images/mediqueue-logo.png")}
               alt={`${brandConfig.appName} — Healthcare Queue Management`}
               className="h-20 w-auto object-contain"
             />

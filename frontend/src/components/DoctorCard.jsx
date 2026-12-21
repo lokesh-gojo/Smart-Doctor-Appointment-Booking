@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { Star } from "lucide-react";
+import { assetUrl } from "../utils/assetUrl";
 
 export default function DoctorCard({ doctor }) {
   const navigate = useNavigate();
@@ -21,7 +22,7 @@ export default function DoctorCard({ doctor }) {
     >
       <div className="bg-[#EEF4F9] aspect-square w-full overflow-hidden relative">
         <img
-          src={doctor.image}
+          src={assetUrl(doctor.image)}
           alt={doctor.name}
           className="w-full h-full object-cover object-top"
         />

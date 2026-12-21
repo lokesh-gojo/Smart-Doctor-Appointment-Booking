@@ -1,5 +1,6 @@
 import { ArrowRight, ShieldCheck, Video } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { assetUrl } from "../utils/assetUrl";
 
 export default function HeroBanner() {
   const navigate = useNavigate();
@@ -20,9 +21,9 @@ export default function HeroBanner() {
         <div className="flex flex-col md:flex-row items-start md:items-center gap-3 text-white text-sm font-light">
           <div className="flex -space-x-2.5 shrink-0">
             {[
-              "/images/doctors/doc1.jpg",
-              "/images/doctors/doc2.jpg",
-              "/images/doctors/doc7.jpg",
+              assetUrl("/images/doctors/doc1.jpg"),
+              assetUrl("/images/doctors/doc2.jpg"),
+              assetUrl("/images/doctors/doc7.jpg"),
             ].map((src, idx) => (
               <img
                 key={src}
@@ -61,7 +62,7 @@ export default function HeroBanner() {
       {/* Right Doctor Group Cutout (Transparent PNG blended seamlessly on gradient) */}
       <div className="md:w-1/2 relative flex items-end justify-center md:justify-end">
         <img
-          src="/images/hero-doctors.png"
+          src={assetUrl("/images/hero-doctors.png")}
           alt="Trusted medical specialists"
           className="w-full max-w-lg md:max-w-none md:h-[94%] object-contain object-bottom drop-shadow-sm"
         />

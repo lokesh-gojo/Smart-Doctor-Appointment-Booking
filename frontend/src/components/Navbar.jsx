@@ -13,6 +13,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import brandConfig from "../config/brandConfig";
 import TokenNotificationBell from "./TokenNotificationBell";
+import { assetUrl } from "../utils/assetUrl";
 
 export default function Navbar() {
   const { isAuthenticated, user, logout } = useAuth();
@@ -92,7 +93,7 @@ export default function Navbar() {
           <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
             <div className="w-10 h-10 rounded-xl bg-white p-1 flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
               <img
-                src="/images/mediqueue-icon.png"
+                src={assetUrl("/images/mediqueue-icon.png")}
                 alt={brandConfig.appName}
                 className="w-full h-full object-contain"
               />
@@ -323,7 +324,7 @@ export default function Navbar() {
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-2">
               <img
-                src="/images/mediqueue-icon.png"
+                src={assetUrl("/images/mediqueue-icon.png")}
                 alt={brandConfig.appName}
                 className="w-9 h-9 object-contain"
               />

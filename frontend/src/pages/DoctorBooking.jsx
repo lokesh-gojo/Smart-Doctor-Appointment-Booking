@@ -11,6 +11,7 @@ import {
 import axiosClient from "../api/axiosClient";
 import { useAuth } from "../context/AuthContext";
 import DoctorCard from "../components/DoctorCard";
+import { assetUrl } from "../utils/assetUrl";
 
 const DAYS_OF_WEEK = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
@@ -185,7 +186,7 @@ export default function DoctorBooking() {
       <div className="flex flex-col sm:flex-row gap-4">
         <div className="bg-primary w-full sm:max-w-72 rounded-lg overflow-hidden shrink-0">
           <img
-            src={doctor.image}
+            src={assetUrl(doctor.image)}
             alt={doctor.name}
             className="w-full h-full max-h-80 object-cover object-top"
           />

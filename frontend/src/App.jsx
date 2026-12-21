@@ -19,7 +19,7 @@ import LobbyDisplay from "./pages/LobbyDisplay";
 export default function App() {
   const content = (
     <AuthProvider>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <div className="min-h-screen flex flex-col bg-[#F5F8FC]">
           <Navbar />
           <HospitalQuickRail />

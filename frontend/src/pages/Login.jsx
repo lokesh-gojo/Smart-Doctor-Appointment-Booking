@@ -17,6 +17,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { isFirebaseConfigured } from "../config/firebase";
 import brandConfig from "../config/brandConfig";
+import { assetUrl } from "../utils/assetUrl";
 
 const ROLE_OPTIONS = [
   {
@@ -145,7 +146,7 @@ export default function Login() {
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-white p-1.5 flex items-center justify-center shadow-md shrink-0">
                 <img
-                  src="/images/mediqueue-icon.png"
+                  src={assetUrl("/images/mediqueue-icon.png")}
                   alt={brandConfig.appName}
                   className="w-full h-full object-contain"
                 />
