@@ -1,11 +1,8 @@
-import "dotenv/config";
+import "../config/env.js";
 import bcrypt from "bcryptjs";
 import { pathToFileURL } from "url";
 import { connectDB, disconnectDB } from "../config/db.js";
-import User from "../models/User.js";
-import Doctor from "../models/Doctor.js";
-import Appointment from "../models/Appointment.js";
-import QueueState from "../models/QueueState.js";
+import { query } from "../db/postgres.js";
 
 export function getLocalDateString(date = new Date()) {
   const year = date.getFullYear();
@@ -170,130 +167,138 @@ export async function seedDatabase() {
   const doctorPasswordHash = await bcrypt.hash("Doctor@123", 10);
   const patientPasswordHash = await bcrypt.hash("Patient@123", 10);
 
-  const seededDoctors = [];
   for (const doc of DOCTORS_SEED) {
-    let existing = await Doctor.findOne({ email: doc.email });
-    if (!existing) {
-      existing = await Doctor.create({
-        name: doc.name,
-        email: doc.email,
-        passwordHash: doctorPasswordHash,
-        image: doc.image,
-        speciality: doc.speciality,
-        degree: doc.degree,
-        experience: doc.experience,
-        about: doc.about,
-        available: true,
-        fees: doc.fees,
-        avgConsultMins: doc.avgConsultMins,
-        address: doc.address,
-      });
-    } else if (existing.image?.startsWith("data:image/svg+xml")) {
-      existing.image = doc.image;
-      await existing.save();
-    }
-    seededDoctors.push(existing);
-  }
-
-  const seededPatients = [];
-  for (const pat of PATIENTS_SEED) {
-    let existing = await User.findOne({ email: pat.email });
-    if (!existing) {
-      existing = await User.create({
-        name: pat.name,
-        email: pat.email,
-        passwordHash: patientPasswordHash,
-        phone: pat.phone,
-        gender: pat.gender,
-        dob: pat.dob,
-        address: pat.address,
-      });
-    }
-    seededPatients.push(existing);
-  }
-
-  const primaryDoctor = seededDoctors[0];
-  const secondaryDoctor = seededDoctors[1];
-  const primaryPatient = seededPatients[0];
-  const secondaryPatient = seededPatients[1];
-  const today = getLocalDateString();
-  const yesterday = getLocalDateString(new Date(Date.now() - 86400000));
-
-  const existingTodayAppts = await Appointment.countDocuments({
-    doctorId: primaryDoctor._id,
-    slotDate: today,
-  });
-
-  if (existingTodayAppts === 0) {
-    const sampleSlots = [
-      { patient: secondaryPatient, slotTime: "10:00 am", tokenNumber: 1, paid: true },
-      { patient: secondaryPatient, slotTime: "10:30 am", tokenNumber: 2, paid: true },
-      { patient: primaryPatient, slotTime: "11:00 am", tokenNumber: 3, paid: false },
-    ];
-
-    for (const item of sampleSlots) {
-      await Appointment.create({
-        patientId: item.patient._id,
-        doctorId: primaryDoctor._id,
-        slotDate: today,
-        slotTime: item.slotTime,
-        amount: primaryDoctor.fees,
-        paymentStatus: item.paid ? "PAID" : "PENDING",
-        razorpayPaymentId: item.paid ? `pay_seed_${item.tokenNumber}` : null,
-        tokenNumber: item.tokenNumber,
-        queueStatus: "WAITING",
-      });
-    }
-
-    await Doctor.findByIdAndUpdate(primaryDoctor._id, {
-      $addToSet: {
-        [`slotsBooked.${today}`]: { $each: ["10:00 am", "10:30 am", "11:00 am"] },
-      },
-    });
-
-    await QueueState.findOneAndUpdate(
-      { doctorId: primaryDoctor._id, slotDate: today },
-      {
-        $setOnInsert: {
-          currentToken: 0,
-          delayMinutes: 0,
-        },
-        $set: {
-          lastTokenIssued: 3,
-        },
-      },
-      { upsert: true, new: true }
+    await query(
+      `INSERT INTO doctors (name, email, password_hash, image, speciality, degree, experience, about, available, fees, avg_consult_mins, address)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, $9, $10, $11::jsonb)
+       ON CONFLICT (email) DO NOTHING`,
+      [
+        doc.name,
+        doc.email,
+        doctorPasswordHash,
+        doc.image,
+        doc.speciality,
+        doc.degree,
+        doc.experience,
+        doc.about,
+        doc.fees,
+        doc.avgConsultMins,
+        JSON.stringify(doc.address),
+      ]
     );
   }
 
-  // Seed one completed + reviewed visit on yesterday's date for realistic initial history
-  const existingPastAppt = await Appointment.countDocuments({
-    doctorId: secondaryDoctor._id,
-    slotDate: yesterday,
-  });
+  for (const pat of PATIENTS_SEED) {
+    await query(
+      `INSERT INTO users (name, email, password_hash, phone, gender, dob, address, auth_provider)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, 'local')
+       ON CONFLICT (email) DO NOTHING`,
+      [
+        pat.name,
+        pat.email,
+        patientPasswordHash,
+        pat.phone,
+        pat.gender,
+        pat.dob,
+        JSON.stringify(pat.address),
+      ]
+    );
+  }
 
-  if (existingPastAppt === 0) {
-    await Appointment.create({
-      patientId: primaryPatient._id,
-      doctorId: secondaryDoctor._id,
-      slotDate: yesterday,
-      slotTime: "04:00 pm",
-      amount: secondaryDoctor.fees,
-      paymentStatus: "PAID",
-      razorpayPaymentId: "pay_seed_completed_1",
-      tokenNumber: 1,
-      queueStatus: "COMPLETED",
-      reason: "Routine annual wellness follow-up",
-      consultationNotes:
+  const docsRes = await query(
+    "SELECT id, email, fees FROM doctors WHERE email = ANY($1::text[])",
+    [[DOCTORS_SEED[0].email, DOCTORS_SEED[1].email]]
+  );
+  const patsRes = await query(
+    "SELECT id, email FROM users WHERE email = ANY($1::text[])",
+    [[PATIENTS_SEED[0].email, PATIENTS_SEED[1].email]]
+  );
+
+  const primaryDoctor = docsRes.rows.find((d) => d.email === DOCTORS_SEED[0].email);
+  const secondaryDoctor = docsRes.rows.find((d) => d.email === DOCTORS_SEED[1].email);
+  const primaryPatient = patsRes.rows.find((p) => p.email === PATIENTS_SEED[0].email);
+  const secondaryPatient = patsRes.rows.find((p) => p.email === PATIENTS_SEED[1].email);
+  const seededDoctors = DOCTORS_SEED;
+  const seededPatients = PATIENTS_SEED;
+  const today = getLocalDateString();
+  const yesterday = getLocalDateString(new Date(Date.now() - 86400000));
+
+  const todayCountRes = await query(
+    "SELECT COUNT(*)::int AS cnt FROM appointments WHERE doctor_id = $1 AND slot_date = $2",
+    [primaryDoctor.id, today]
+  );
+
+  if (Number(todayCountRes.rows[0].cnt) === 0) {
+    const sampleSlots = [
+      { patientId: secondaryPatient.id, slotTime: "10:00 am", tokenNumber: 1, paid: true },
+      { patientId: secondaryPatient.id, slotTime: "10:30 am", tokenNumber: 2, paid: true },
+      { patientId: primaryPatient.id, slotTime: "11:00 am", tokenNumber: 3, paid: false },
+    ];
+
+    for (const item of sampleSlots) {
+      await query(
+        `INSERT INTO appointments (patient_id, visit_type, doctor_id, slot_date, slot_time, amount, payment_status, razorpay_payment_id, token_number, queue_status)
+         VALUES ($1, 'ONLINE', $2, $3, $4, $5, $6, $7, $8, 'WAITING')`,
+        [
+          item.patientId,
+          primaryDoctor.id,
+          today,
+          item.slotTime,
+          primaryDoctor.fees || 500,
+          item.paid ? "PAID" : "PENDING",
+          item.paid ? `pay_seed_${item.tokenNumber}` : null,
+          item.tokenNumber,
+        ]
+      );
+    }
+
+    const docSlotsRes = await query(
+      "SELECT slots_booked FROM doctors WHERE id = $1",
+      [primaryDoctor.id]
+    );
+    const slotsBooked = { ...(docSlotsRes.rows[0]?.slots_booked || {}) };
+    const merged = Array.from(
+      new Set([...(slotsBooked[today] || []), "10:00 am", "10:30 am", "11:00 am"])
+    );
+    slotsBooked[today] = merged;
+    await query("UPDATE doctors SET slots_booked = $1::jsonb WHERE id = $2", [
+      JSON.stringify(slotsBooked),
+      primaryDoctor.id,
+    ]);
+
+    await query(
+      `INSERT INTO queue_states (doctor_id, slot_date, current_token, last_token_issued, delay_minutes)
+       VALUES ($1, $2, 0, 3, 0)
+       ON CONFLICT (doctor_id, slot_date)
+       DO UPDATE SET last_token_issued = GREATEST(queue_states.last_token_issued, 3)`,
+      [primaryDoctor.id, today]
+    );
+  }
+
+  const pastCountRes = await query(
+    "SELECT COUNT(*)::int AS cnt FROM appointments WHERE doctor_id = $1 AND slot_date = $2",
+    [secondaryDoctor.id, yesterday]
+  );
+
+  if (Number(pastCountRes.rows[0].cnt) === 0) {
+    await query(
+      `INSERT INTO appointments (patient_id, visit_type, doctor_id, slot_date, slot_time, amount, payment_status, razorpay_payment_id, token_number, queue_status, reason, consultation_notes, rating, review_text)
+       VALUES ($1, 'ONLINE', $2, $3, '04:00 pm', $4, 'PAID', 'pay_seed_completed_1', 1, 'COMPLETED', $5, $6, 5, $7)`,
+      [
+        primaryPatient.id,
+        secondaryDoctor.id,
+        yesterday,
+        secondaryDoctor.fees || 650,
+        "Routine annual wellness follow-up",
         "Vitals normal. Continue daily hydration and vitamin supplements; follow up in 3 months.",
-      rating: 5,
-      reviewText:
         "Very minimal wait time thanks to the live token tracker, and a thorough consultation.",
-    });
+      ]
+    );
 
-    await Doctor.findByIdAndUpdate(secondaryDoctor._id, {
-      $set: { ratingAvg: 5, ratingCount: 1 },
-    });
+    await query(
+      "UPDATE doctors SET rating_avg = 5, rating_count = 1 WHERE id = $1",
+      [secondaryDoctor.id]
+    );
   }
 
   return {

@@ -7,20 +7,29 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "migrate": "node db/migrate.js",
     "seed": "node seeds/seedData.js",
     "test:smoke": "node tests/smokeTest.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1193.0",
+    "@aws-sdk/s3-presigned-post": "^3.1193.0",
+    "@aws-sdk/s3-request-presigner": "^3.1193.0",
+    "@neon/env": "^2.1.27",
+    "@neon/realtime": "^0.2.3",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
+    "files-sdk": "^3.2.2",
     "firebase-admin": "^14.7.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.5",
+    "pg": "^8.23.1",
     "razorpay": "^2.9.6",
+    "ws": "^8.23.3",
     "zod": "^3.24.1"
   },
   "devDependencies": {

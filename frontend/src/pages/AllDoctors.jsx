@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Filter, Search, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import DoctorCard from "../components/DoctorCard";
@@ -39,11 +39,17 @@ export default function AllDoctors() {
   const { speciality } = useParams();
   const decodedSpeciality = speciality ? decodeURIComponent(speciality) : "";
   const { doctors, loadingDoctors, fetchDoctors } = useAuth();
+  const [searchParams] = useSearchParams();
   const [showFilter, setShowFilter] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") || "");
   const [availableOnly, setAvailableOnly] = useState(false);
   const [sortBy, setSortBy] = useState("default");
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const q = searchParams.get("q");
+    if (q !== null) setSearchQuery(q);
+  }, [searchParams]);
 
   useEffect(() => {
     fetchDoctors();
@@ -186,7 +192,7 @@ export default function AllDoctors() {
             onClick={() => navigate("/doctors")}
             className={`text-left pl-4 py-2.5 pr-4 border rounded-lg transition-colors ${
               !decodedSpeciality
-                ? "bg-soft-tint text-primary font-medium border-[#C9D8FF]"
+                ? "bg-soft-tint text-primary font-medium border-[#C8DCEB]"
                 : "border-gray-200 hover:bg-gray-50"
             }`}
           >
@@ -200,7 +206,7 @@ export default function AllDoctors() {
               onClick={() => handleSelectSpeciality(spec)}
               className={`text-left pl-4 py-2.5 pr-4 border rounded-lg transition-colors ${
                 decodedSpeciality === spec
-                  ? "bg-soft-tint text-primary font-medium border-[#C9D8FF]"
+                  ? "bg-soft-tint text-primary font-medium border-[#C8DCEB]"
                   : "border-gray-200 hover:bg-gray-50"
               }`}
             >
@@ -216,7 +222,7 @@ export default function AllDoctors() {
               {Array.from({ length: 8 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="h-64 rounded-xl bg-soft-tint/50 animate-pulse border border-[#C9D8FF]"
+                  className="h-64 rounded-xl bg-soft-tint/50 animate-pulse border border-[#C8DCEB]"
                 />
               ))}
             </div>

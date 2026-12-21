@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { XCircle } from "lucide-react";
+import { XCircle, CheckCircle2 } from "lucide-react";
 import axiosClient from "../../api/axiosClient";
 import { useStaffAuth } from "../../context/StaffAuthContext";
 
@@ -7,8 +7,13 @@ function calculateAge(dob) {
   if (!dob) return "—";
   const birth = new Date(dob);
   if (Number.isNaN(birth.getTime())) return "—";
-  const diff = Date.now() - birth.getTime();
-  return Math.max(0, Math.floor(diff / (365.25 * 24 * 60 * 60 * 1000)));
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const monthDiff = today.getMonth() - birth.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
+    age -= 1;
+  }
+  return Math.max(0, age);
 }
 
 function AvatarThumb({ src, name }) {
@@ -23,7 +28,7 @@ function AvatarThumb({ src, name }) {
   }
   const initial = (name || "P").trim().charAt(0).toUpperCase();
   return (
-    <div className="w-8 h-8 rounded-full bg-[#EAEFFF] text-[#5F6FFF] flex items-center justify-center text-xs font-bold shrink-0">
+    <div className="w-8 h-8 rounded-full bg-[#EEF4F9] text-[#0B3B8C] flex items-center justify-center text-xs font-bold shrink-0">
       {initial}
     </div>
   );
@@ -59,6 +64,20 @@ export default function AllAppointments() {
       await loadAppointments();
     } catch (err) {
       alert(err.response?.data?.message || "Could not cancel appointment");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const handleMarkPaid = async (id) => {
+    setBusyId(id);
+    try {
+      await axiosClient.patch(`/api/admin/appointments/${id}/verify-payment`, {
+        paymentStatus: "PAID",
+      });
+      await loadAppointments();
+    } catch (err) {
+      alert(err.response?.data?.message || "Could not mark appointment as paid");
     } finally {
       setBusyId("");
     }
@@ -158,7 +177,7 @@ export default function AllAppointments() {
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       {appt.slotDate}, {appt.slotTime}
                     </td>
-                    <td className="py-3.5 px-4 font-semibold text-[#5F6FFF]">
+                    <td className="py-3.5 px-4 font-semibold text-[#0B3B8C]">
                       #{appt.tokenNumber}
                     </td>
                     <td className="py-3.5 px-4">
@@ -173,21 +192,36 @@ export default function AllAppointments() {
                       </div>
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="font-medium text-gray-800">
-                        {currencySymbol}
-                        {appt.amount}
-                      </span>
-                      <span
-                        className={`ml-2 text-[11px] px-2 py-0.5 rounded-full ${
-                          appt.paymentStatus === "PAID"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : appt.paymentStatus === "REFUNDED"
-                            ? "bg-purple-50 text-purple-700"
-                            : "bg-gray-100 text-gray-500"
-                        }`}
-                      >
-                        {appt.paymentStatus}
-                      </span>
+                      <div>
+                        <span className="font-medium text-gray-800">
+                          {currencySymbol}
+                          {appt.amount}
+                        </span>
+                        <span
+                          className={`ml-2 text-[11px] px-2 py-0.5 rounded-full ${
+                            appt.paymentStatus === "PAID"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : appt.paymentStatus === "REFUNDED"
+                              ? "bg-purple-50 text-purple-700"
+                              : appt.razorpayPaymentId
+                              ? "bg-amber-50 text-amber-700"
+                              : "bg-gray-100 text-gray-500"
+                          }`}
+                        >
+                          {appt.paymentStatus === "PENDING" &&
+                          appt.razorpayPaymentId
+                            ? "VERIFY"
+                            : appt.paymentStatus}
+                        </span>
+                      </div>
+                      {appt.razorpayPaymentId && (
+                        <p
+                          className="text-[10px] font-mono text-gray-500 mt-0.5 max-w-[140px] truncate"
+                          title={appt.razorpayPaymentId}
+                        >
+                          {appt.razorpayPaymentId}
+                        </p>
+                      )}
                     </td>
                     <td className="py-3.5 px-5">
                       {appt.queueStatus === "CANCELLED" ? (
@@ -204,6 +238,17 @@ export default function AllAppointments() {
                         </span>
                       ) : (
                         <div className="flex items-center gap-2">
+                          {appt.paymentStatus === "PENDING" && (
+                            <button
+                              type="button"
+                              disabled={busyId === appt._id}
+                              onClick={() => handleMarkPaid(appt._id)}
+                              className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 hover:bg-emerald-100 flex items-center justify-center transition-colors disabled:opacity-50"
+                              title="Verify & Mark Paid"
+                            >
+                              <CheckCircle2 className="w-4 h-4" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={busyId === appt._id}
@@ -214,7 +259,7 @@ export default function AllAppointments() {
                             <XCircle className="w-4 h-4" />
                           </button>
                           {appt.queueStatus === "IN_PROGRESS" && (
-                            <span className="text-[11px] text-[#5F6FFF] font-medium">
+                            <span className="text-[11px] text-[#0B3B8C] font-medium">
                               In Progress
                             </span>
                           )}

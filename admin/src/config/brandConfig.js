@@ -1,8 +1,8 @@
 const brandConfig = {
   appName: "MediQueue",
-  primaryColor: "#5F6FFF",
-  primaryHover: "#4B5AE8",
-  softTint: "#EAEFFF",
+  primaryColor: "#0B3B8C",
+  primaryHover: "#082D6B",
+  softTint: "#EEF4F9",
   currencySymbol: "₹",
   specialities: [
     "General Physician",

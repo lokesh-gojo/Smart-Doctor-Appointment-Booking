@@ -5,6 +5,8 @@ import {
   cancelAppointment,
   rescheduleAppointment,
   reviewAppointment,
+  uploadAppointmentAttachment,
+  getAppointmentAttachmentUrl,
 } from "../controllers/appointmentController.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { validate } from "../middleware/validate.js";
@@ -12,6 +14,7 @@ import {
   bookAppointmentSchema,
   rescheduleAppointmentSchema,
   reviewAppointmentSchema,
+  uploadAttachmentSchema,
 } from "../validators/schemas.js";
 
 const router = Router();
@@ -39,6 +42,17 @@ router.post(
   requireAuth("patient"),
   validate(reviewAppointmentSchema),
   reviewAppointment
+);
+router.post(
+  "/:id/attachment",
+  requireAuth("patient", "doctor", "admin"),
+  validate(uploadAttachmentSchema),
+  uploadAppointmentAttachment
+);
+router.get(
+  "/:id/attachment",
+  requireAuth("patient", "doctor", "admin"),
+  getAppointmentAttachmentUrl
 );
 
 export default router;

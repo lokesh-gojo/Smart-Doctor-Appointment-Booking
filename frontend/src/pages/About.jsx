@@ -13,7 +13,7 @@ export default function About() {
       </div>
 
       <div className="grid md:grid-cols-2 gap-8 items-center">
-        <div className="bg-soft-tint border border-[#C9D8FF] rounded-2xl p-8 space-y-4">
+        <div className="bg-soft-tint border border-[#C8DCEB] rounded-2xl p-8 space-y-4">
           <h2 className="text-xl font-semibold text-gray-900">
             Why We Built {brandConfig.appName}
           </h2>
@@ -29,7 +29,7 @@ export default function About() {
           <div className="border border-gray-200 rounded-xl p-6 hover:border-primary transition-colors">
             <h3 className="font-semibold text-gray-900">Real-Time Token Tracking</h3>
             <p className="text-sm text-gray-600 mt-1">
-              Live 10-second polling shows the active token, patients ahead, and exact wait estimates.
+              Instant SSE streaming, Neon Realtime push notifications, and a 10-second polling fallback show active tokens, patients ahead, and exact wait estimates.
             </p>
           </div>
           <div className="border border-gray-200 rounded-xl p-6 hover:border-primary transition-colors">

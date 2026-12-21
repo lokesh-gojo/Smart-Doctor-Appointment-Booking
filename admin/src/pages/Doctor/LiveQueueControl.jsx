@@ -9,6 +9,10 @@ import {
   UserPlus,
   Tv,
   FileText,
+  Paperclip,
+  Flame,
+  UserCheck,
+  Megaphone,
 } from "lucide-react";
 import axiosClient from "../../api/axiosClient";
 import { useStaffAuth } from "../../context/StaffAuthContext";
@@ -25,6 +29,7 @@ export default function LiveQueueControl() {
   const { profile } = useStaffAuth();
   const [slotDate, setSlotDate] = useState(getTodayYMD);
   const [queueState, setQueueState] = useState(null);
+  const [queueSummary, setQueueSummary] = useState(null);
   const [appointments, setAppointments] = useState([]);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -38,11 +43,16 @@ export default function LiveQueueControl() {
     walkInName: "",
     walkInPhone: "",
     reason: "",
+    priorityLevel: "NORMAL",
   });
 
   // Consultation notes modal state
   const [completeTarget, setCompleteTarget] = useState(null);
   const [consultNotes, setConsultNotes] = useState("");
+
+  // Live Realtime Announcement state
+  const [announceText, setAnnounceText] = useState("");
+  const [announceLevel, setAnnounceLevel] = useState("INFO");
 
   const doctorId = profile?._id;
   const patientPortalUrl =
@@ -55,6 +65,7 @@ export default function LiveQueueControl() {
         `/api/queue/doctor/${doctorId}/${slotDate}`
       );
       setQueueState(res.data?.data?.queueState || null);
+      setQueueSummary(res.data?.data?.summary || null);
       setAppointments(res.data?.data?.appointments || []);
     } catch (err) {
       setFeedback({
@@ -125,9 +136,15 @@ export default function LiveQueueControl() {
         walkInName: walkInForm.walkInName,
         walkInPhone: walkInForm.walkInPhone,
         reason: walkInForm.reason,
+        priorityLevel: walkInForm.priorityLevel,
       });
       setWalkInOpen(false);
-      setWalkInForm({ walkInName: "", walkInPhone: "", reason: "" });
+      setWalkInForm({
+        walkInName: "",
+        walkInPhone: "",
+        reason: "",
+        priorityLevel: "NORMAL",
+      });
       setFeedback({
         type: "success",
         text: res.data?.message || "Walk-in patient added",
@@ -188,6 +205,140 @@ export default function LiveQueueControl() {
     }
   };
 
+  const handleCallSpecific = async (appointmentId) => {
+    setBusy(true);
+    setFeedback({ type: "", text: "" });
+    try {
+      const res = await axiosClient.patch(`/api/queue/call/${appointmentId}`);
+      setFeedback({
+        type: "success",
+        text: res.data?.message || "Token called",
+      });
+      await fetchQueue();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.response?.data?.message || "Could not call token",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRequeue = async (appointmentId) => {
+    setBusy(true);
+    setFeedback({ type: "", text: "" });
+    try {
+      const res = await axiosClient.patch(`/api/queue/requeue/${appointmentId}`);
+      setFeedback({
+        type: "success",
+        text: res.data?.message || "Token returned to waiting queue",
+      });
+      await fetchQueue();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.response?.data?.message || "Could not re-queue token",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleCheckIn = async (appt) => {
+    setBusy(true);
+    setFeedback({ type: "", text: "" });
+    try {
+      const res = await axiosClient.patch(`/api/queue/check-in/${appt._id}`, {
+        checkedIn: !appt.checkedIn,
+      });
+      setFeedback({
+        type: "success",
+        text: res.data?.message || "Check-in updated",
+      });
+      await fetchQueue();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.response?.data?.message || "Could not update check-in",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTogglePriority = async (appt) => {
+    setBusy(true);
+    setFeedback({ type: "", text: "" });
+    try {
+      const nextPriority =
+        appt.priorityLevel === "URGENT" ? "NORMAL" : "URGENT";
+      const res = await axiosClient.patch(`/api/queue/priority/${appt._id}`, {
+        priorityLevel: nextPriority,
+      });
+      setFeedback({
+        type: "success",
+        text: res.data?.message || "Priority updated",
+      });
+      await fetchQueue();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.response?.data?.message || "Could not update priority",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleOpenAttachment = async (appointmentId) => {
+    try {
+      const res = await axiosClient.get(
+        `/api/appointments/${appointmentId}/attachment`
+      );
+      if (res.data?.data?.url) {
+        window.open(res.data.data.url, "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.response?.data?.message || "Could not open report attachment",
+      });
+    }
+  };
+
+  const handleBroadcastAnnouncement = async (e) => {
+    e.preventDefault();
+    if (!announceText.trim()) return;
+    setBusy(true);
+    setFeedback({ type: "", text: "" });
+    try {
+      await axiosClient.post("/api/realtime/announcements", {
+        slotDate,
+        title:
+          announceLevel === "ALERT"
+            ? "Schedule Alert"
+            : announceLevel === "TOKEN_CALL"
+            ? "Token Callout"
+            : "Clinic Update",
+        message: announceText.trim(),
+        level: announceLevel,
+      });
+      setAnnounceText("");
+      setFeedback({
+        type: "success",
+        text: "Live announcement pushed to patients via Neon Realtime.",
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.response?.data?.message || "Failed to publish announcement",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const currentDelay = queueState?.delayMinutes || 0;
   const currentToken = queueState?.currentToken || 0;
 
@@ -233,7 +384,7 @@ export default function LiveQueueControl() {
           <button
             type="button"
             onClick={() => setWalkInOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-soft-tint text-primary border border-[#C9D8FF] text-sm font-medium hover:bg-primary hover:text-white transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-soft-tint text-primary border border-[#C8DCEB] text-sm font-medium hover:bg-primary hover:text-white transition-colors"
           >
             <UserPlus className="w-4 h-4" />
             Add Walk-In
@@ -261,7 +412,7 @@ export default function LiveQueueControl() {
       </div>
 
       {/* Currently Serving Banner + Delay & Advance Controls */}
-      <div className="bg-white border border-[#C9D8FF] rounded-2xl p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className="bg-white border border-[#C8DCEB] rounded-2xl p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="flex items-center gap-5">
           <div className="w-20 h-20 rounded-2xl bg-primary text-white flex flex-col items-center justify-center shadow-sm">
             <span className="text-[10px] uppercase tracking-wider text-white/80">
@@ -288,6 +439,18 @@ export default function LiveQueueControl() {
               >
                 {currentDelay} mins
               </span>
+              {queueSummary && (
+                <span className="ml-3 text-xs text-gray-500">
+                  &bull; Waiting: <strong>{queueSummary.waitingCount}</strong>
+                  {" | "}Checked-In: <strong>{queueSummary.checkedInCount}</strong>
+                  {" | "}Served: <strong>{queueSummary.servedCount}</strong>
+                  {queueSummary.nextTokenNumber > 0 && (
+                    <>
+                      {" | "}Next: <strong className="text-primary">#{queueSummary.nextTokenNumber}</strong>
+                    </>
+                  )}
+                </span>
+              )}
             </p>
           </div>
         </div>
@@ -346,6 +509,41 @@ export default function LiveQueueControl() {
           {feedback.text}
         </div>
       )}
+
+      {/* Broadcast Live Announcement (Neon Realtime) */}
+      <form
+        onSubmit={handleBroadcastAnnouncement}
+        className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
+      >
+        <div className="flex items-center gap-2 text-xs font-semibold text-gray-700 shrink-0">
+          <Megaphone className="w-4 h-4 text-primary" />
+          <span>Live Notice</span>
+        </div>
+        <select
+          value={announceLevel}
+          onChange={(e) => setAnnounceLevel(e.target.value)}
+          className="border border-gray-300 rounded-lg px-2.5 py-2 text-xs bg-white focus:outline-none focus:border-primary"
+        >
+          <option value="INFO">Info Update</option>
+          <option value="ALERT">Delay / Alert</option>
+          <option value="TOKEN_CALL">Token Callout</option>
+        </select>
+        <input
+          type="text"
+          value={announceText}
+          onChange={(e) => setAnnounceText(e.target.value)}
+          placeholder="Push a live Postgres notice to waiting patients (e.g., Break for 10 mins)..."
+          maxLength={400}
+          className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-primary"
+        />
+        <button
+          type="submit"
+          disabled={busy || !announceText.trim()}
+          className="px-4 py-2 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-medium disabled:opacity-50"
+        >
+          Send Live
+        </button>
+      </form>
 
       {/* Search & Status Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -435,14 +633,39 @@ export default function LiveQueueControl() {
                     }
                   >
                     <td className="py-3.5 px-4 font-bold text-primary">
-                      #{appt.tokenNumber}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>#{appt.tokenNumber}</span>
+                        {appt.priorityLevel === "URGENT" && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200">
+                            <Flame className="w-2.5 h-2.5" />
+                            URGENT
+                          </span>
+                        )}
+                        {queueSummary?.nextTokenNumber === appt.tokenNumber &&
+                          appt.queueStatus === "WAITING" && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                              Next
+                            </span>
+                          )}
+                      </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <p className="font-medium text-gray-900">{patientName}</p>
                         {appt.visitType === "WALK_IN" && (
                           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
                             Walk-In
+                          </span>
+                        )}
+                        {appt.queueStatus === "WAITING" && (
+                          <span
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                              appt.checkedIn
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : "bg-gray-50 text-gray-500 border-gray-200"
+                            }`}
+                          >
+                            {appt.checkedIn ? "Checked In" : "Not Checked In"}
                           </span>
                         )}
                       </div>
@@ -453,6 +676,16 @@ export default function LiveQueueControl() {
                         <p className="text-xs text-gray-600 mt-0.5">
                           Reason: {appt.reason}
                         </p>
+                      )}
+                      {appt.attachmentKey && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAttachment(appt._id)}
+                          className="inline-flex items-center gap-1 text-xs text-primary hover:underline mt-1"
+                        >
+                          <Paperclip className="w-3 h-3" />
+                          {appt.attachmentName || "View Patient Report"}
+                        </button>
                       )}
                     </td>
                     <td className="py-3.5 px-4">{appt.slotTime}</td>
@@ -486,7 +719,46 @@ export default function LiveQueueControl() {
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       {isActive ? (
-                        <div className="inline-flex items-center gap-2">
+                        <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
+                          {appt.queueStatus === "WAITING" && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleCallSpecific(appt._id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-50"
+                              >
+                                <Play className="w-3 h-3 fill-current" />
+                                Call Now
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleToggleCheckIn(appt)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium disabled:opacity-50 ${
+                                  appt.checkedIn
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : "bg-white text-gray-700 border-gray-200 hover:border-emerald-300"
+                                }`}
+                              >
+                                <UserCheck className="w-3.5 h-3.5" />
+                                {appt.checkedIn ? "Checked" : "Check In"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleTogglePriority(appt)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium disabled:opacity-50 ${
+                                  appt.priorityLevel === "URGENT"
+                                    ? "bg-red-50 text-red-700 border-red-200"
+                                    : "bg-white text-gray-600 border-gray-200 hover:border-red-300"
+                                }`}
+                              >
+                                <Flame className="w-3.5 h-3.5" />
+                                {appt.priorityLevel === "URGENT" ? "Normal" : "Urgent"}
+                              </button>
+                            </>
+                          )}
                           <button
                             type="button"
                             disabled={busy}
@@ -494,7 +766,7 @@ export default function LiveQueueControl() {
                               setCompleteTarget(appt);
                               setConsultNotes(appt.consultationNotes || "");
                             }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium hover:bg-emerald-100 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium hover:bg-emerald-100 disabled:opacity-50"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             Complete
@@ -503,12 +775,22 @@ export default function LiveQueueControl() {
                             type="button"
                             disabled={busy}
                             onClick={() => handleNoShow(appt._id)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 text-xs font-medium hover:bg-red-100 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 text-xs font-medium hover:bg-red-100 disabled:opacity-50"
                           >
                             <UserX className="w-3.5 h-3.5" />
                             No-Show
                           </button>
                         </div>
+                      ) : appt.queueStatus === "NO_SHOW" ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleRequeue(appt._id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-medium hover:bg-amber-100 disabled:opacity-50"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          Recall / Re-Queue
+                        </button>
                       ) : (
                         <span className="text-xs text-gray-400">—</span>
                       )}
@@ -586,6 +868,22 @@ export default function LiveQueueControl() {
                 placeholder="High fever, headache"
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-primary"
               />
+            </div>
+
+            <div>
+              <label className="block font-medium text-gray-700 mb-1">
+                Queue Priority
+              </label>
+              <select
+                value={walkInForm.priorityLevel}
+                onChange={(e) =>
+                  setWalkInForm({ ...walkInForm, priorityLevel: e.target.value })
+                }
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:border-primary"
+              >
+                <option value="NORMAL">Normal (Sequential Token Order)</option>
+                <option value="URGENT">Urgent Priority (Next in Queue)</option>
+              </select>
             </div>
 
             <div className="flex gap-3 pt-2">

@@ -17,9 +17,9 @@ export default function DoctorCard({ doctor }) {
           navigate(`/appointment/${doctor._id}`);
         }
       }}
-      className="border border-[#C9D8FF] rounded-xl overflow-hidden cursor-pointer hover:-translate-y-2.5 transition-all duration-500 bg-white flex flex-col"
+      className="border border-[#C8DCEB] rounded-xl overflow-hidden cursor-pointer hover:-translate-y-2.5 transition-all duration-500 bg-white flex flex-col"
     >
-      <div className="bg-[#EAEFFF] aspect-square w-full overflow-hidden relative">
+      <div className="bg-[#EEF4F9] aspect-square w-full overflow-hidden relative">
         <img
           src={doctor.image}
           alt={doctor.name}

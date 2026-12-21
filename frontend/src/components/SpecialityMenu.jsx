@@ -8,8 +8,8 @@ function SpecialityIllustration({ type }) {
           <circle cx="40" cy="27" r="12" fill="#F4C7A1" />
           <path d="M28 24c0-8 5-13 12-13s12 5 12 13c-3-3-7-4-12-4s-9 1-12 4z" fill="#3B4254" />
           <path d="M20 66c2-14 10-22 20-22s18 8 20 22H20z" fill="#FFFFFF" />
-          <path d="M32 45l8 12 8-12" fill="none" stroke="#5F6FFF" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="47" cy="54" r="3" fill="#5F6FFF" />
+          <path d="M32 45l8 12 8-12" fill="none" stroke="#0A6680" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="47" cy="54" r="3" fill="#0B3B8C" />
         </svg>
       );
     case "Gynecologist":
@@ -30,7 +30,7 @@ function SpecialityIllustration({ type }) {
           <circle cx="34" cy="39" r="2" fill="#334155" />
           <circle cx="46" cy="39" r="2" fill="#334155" />
           <path d="M35 47c2.5 2 7.5 2 10 0" fill="none" stroke="#B45309" strokeWidth="2" strokeLinecap="round" />
-          <path d="M58 24l2 4 4 2-4 2-2 4-2-4-4-2 4-2z" fill="#5F6FFF" />
+          <path d="M58 24l2 4 4 2-4 2-2 4-2-4-4-2 4-2z" fill="#0A6680" />
         </svg>
       );
     case "Pediatrician":
@@ -102,7 +102,7 @@ export default function SpecialityMenu() {
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
             className="flex flex-col items-center text-xs cursor-pointer shrink-0 hover:-translate-y-2.5 transition-all duration-500 group"
           >
-            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-b from-[#DCE4FF] to-[#EEF2FF] flex items-center justify-center mb-2 shadow-sm group-hover:shadow-md transition-shadow">
+            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-b from-[#DCEBF5] to-[#EEF4F9] flex items-center justify-center mb-2 shadow-sm group-hover:shadow-md transition-shadow border border-[#C8DCEB]/70">
               <SpecialityIllustration type={name} />
             </div>
             <p className="text-center text-gray-700 font-medium">{name}</p>

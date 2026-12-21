@@ -27,7 +27,7 @@ export default function Home() {
             {Array.from({ length: 10 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-72 rounded-xl bg-soft-tint/50 animate-pulse border border-[#C9D8FF]"
+                className="h-72 rounded-xl bg-soft-tint/50 animate-pulse border border-[#C8DCEB]"
               />
             ))}
           </div>
@@ -45,14 +45,14 @@ export default function Home() {
             navigate("/doctors");
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
-          className="bg-[#EAEFFF] text-gray-600 px-12 py-3 rounded-full mt-10 hover:bg-primary hover:text-white transition-colors"
+          className="bg-soft-tint text-[#0B3B8C] font-medium px-12 py-3 rounded-full mt-10 hover:bg-primary hover:text-white transition-colors border border-[#C8DCEB]"
         >
           more
         </button>
       </section>
 
       {/* Bottom CTA Banner */}
-      <section className="flex flex-col md:flex-row bg-[#5F6FFF] rounded-lg px-6 sm:px-10 md:px-14 lg:px-12 my-20 overflow-hidden">
+      <section className="flex flex-col md:flex-row bg-gradient-to-br from-[#0B3B8C] via-[#094C86] to-[#0A6680] rounded-2xl px-6 sm:px-10 md:px-14 lg:px-12 my-20 overflow-hidden shadow-lg">
         <div className="flex-1 py-8 sm:py-10 md:py-16 lg:py-20 lg:pl-5">
           <div className="text-xl sm:text-2xl md:text-3xl lg:text-5xl font-semibold text-white leading-tight">
             <p>Book Appointment</p>

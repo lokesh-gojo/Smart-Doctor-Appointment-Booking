@@ -13,7 +13,17 @@ import DoctorAppointments from "./pages/Doctor/DoctorAppointments";
 import DoctorProfile from "./pages/Doctor/DoctorProfile";
 
 function ProtectedLayout() {
-  const { isAuthenticated, role } = useStaffAuth();
+  const { isAuthenticated, role, exchanging } = useStaffAuth();
+
+  if (exchanging) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FD] p-4">
+        <div className="px-6 py-5 rounded-2xl bg-white border border-gray-200 shadow-sm text-sm text-gray-700">
+          Signing you in to the staff portal...
+        </div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return <StaffLogin />;

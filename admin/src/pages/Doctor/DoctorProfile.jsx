@@ -82,7 +82,7 @@ export default function DoctorProfile() {
         <img
           src={doctor.image}
           alt={doctor.name}
-          className="w-44 h-44 rounded-2xl bg-primary object-cover border border-[#C9D8FF]"
+          className="w-44 h-44 rounded-2xl bg-primary object-cover border border-[#C8DCEB]"
         />
 
         <div className="flex-1 bg-white border border-gray-200 rounded-2xl p-6 shadow-sm space-y-4 w-full">

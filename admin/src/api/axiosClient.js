@@ -22,6 +22,7 @@ axiosClient.interceptors.response.use(
       localStorage.removeItem("mq_staff_token");
       localStorage.removeItem("mq_staff_role");
       localStorage.removeItem("mq_staff_profile");
+      window.dispatchEvent(new Event("mq:staff-unauthorized"));
     }
     return Promise.reject(error);
   }

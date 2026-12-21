@@ -8,6 +8,10 @@ import {
   advanceQueue,
   updateDelay,
   markNoShow,
+  toggleCheckIn,
+  callSpecificToken,
+  requeueAppointment,
+  updateTokenPriority,
 } from "../controllers/queueController.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { validate } from "../middleware/validate.js";
@@ -15,6 +19,8 @@ import {
   advanceQueueSchema,
   delayQueueSchema,
   walkInSchema,
+  checkInSchema,
+  updatePrioritySchema,
 } from "../validators/schemas.js";
 
 const router = Router();
@@ -52,6 +58,28 @@ router.patch(
   requireAuth("doctor", "admin"),
   validate(delayQueueSchema),
   updateDelay
+);
+router.patch(
+  "/check-in/:appointmentId",
+  requireAuth("patient", "doctor", "admin"),
+  validate(checkInSchema),
+  toggleCheckIn
+);
+router.patch(
+  "/call/:appointmentId",
+  requireAuth("doctor", "admin"),
+  callSpecificToken
+);
+router.patch(
+  "/requeue/:appointmentId",
+  requireAuth("doctor", "admin"),
+  requeueAppointment
+);
+router.patch(
+  "/priority/:appointmentId",
+  requireAuth("doctor", "admin"),
+  validate(updatePrioritySchema),
+  updateTokenPriority
 );
 router.patch(
   "/no-show/:appointmentId",

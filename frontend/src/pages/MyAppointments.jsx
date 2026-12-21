@@ -11,6 +11,8 @@ import {
   FileText,
   Star,
   Printer,
+  Upload,
+  ExternalLink,
 } from "lucide-react";
 import axiosClient from "../api/axiosClient";
 import { useAuth } from "../context/AuthContext";
@@ -20,7 +22,7 @@ import { downloadAppointmentICS } from "../utils/calendarExport";
 
 const QUEUE_BADGE_STYLES = {
   WAITING: "bg-amber-50 text-amber-700 border-amber-200",
-  IN_PROGRESS: "bg-soft-tint text-primary border-[#C9D8FF]",
+  IN_PROGRESS: "bg-soft-tint text-primary border-[#C8DCEB]",
   COMPLETED: "bg-emerald-50 text-emerald-700 border-emerald-200",
   CANCELLED: "bg-red-50 text-red-700 border-red-200",
   NO_SHOW: "bg-gray-100 text-gray-600 border-gray-300",
@@ -58,6 +60,21 @@ function formatLocalYMD(date) {
   return `${y}-${m}-${d}`;
 }
 
+function isPastSlotToday(slotLabel, dateStr) {
+  const now = new Date();
+  if (dateStr !== formatLocalYMD(now)) return false;
+  const match = /^(\d{1,2}):(\d{2})\s*(am|pm)$/i.exec(slotLabel.trim());
+  if (!match) return false;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const meridiem = match[3].toLowerCase();
+  if (meridiem === "pm" && hour !== 12) hour += 12;
+  if (meridiem === "am" && hour === 12) hour = 0;
+  const slotDate = new Date(now);
+  slotDate.setHours(hour, minute, 0, 0);
+  return slotDate <= now;
+}
+
 export default function MyAppointments() {
   const { isAuthenticated, currencySymbol, fetchDoctors } = useAuth();
   const navigate = useNavigate();
@@ -69,6 +86,8 @@ export default function MyAppointments() {
   const [actionLoading, setActionLoading] = useState("");
   const [message, setMessage] = useState({ type: "", text: "" });
   const [mockCheckout, setMockCheckout] = useState(null);
+  const [paymentLinkCheckout, setPaymentLinkCheckout] = useState(null);
+  const [paymentRefInput, setPaymentRefInput] = useState("");
   const [receiptAppt, setReceiptAppt] = useState(null);
 
   // Reschedule modal state
@@ -130,6 +149,42 @@ export default function MyAppointments() {
       )
     );
   }, []);
+
+  const handleAppointmentUpdate = useCallback((appointmentId, patch) => {
+    setAppointments((prev) =>
+      prev.map((item) =>
+        item._id === appointmentId ? { ...item, ...patch } : item
+      )
+    );
+  }, []);
+
+  const handleCheckIn = async (appt) => {
+    setActionLoading(appt._id);
+    setMessage({ type: "", text: "" });
+    try {
+      const res = await axiosClient.patch(`/api/queue/check-in/${appt._id}`, {
+        checkedIn: !appt.checkedIn,
+      });
+      const updated = res.data?.data?.appointment;
+      if (updated) {
+        handleAppointmentUpdate(appt._id, {
+          checkedIn: Boolean(updated.checkedIn),
+          checkedInAt: updated.checkedInAt || null,
+        });
+      }
+      setMessage({
+        type: "success",
+        text: res.data?.message || "Clinic check-in updated.",
+      });
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err.response?.data?.message || "Failed to update check-in status",
+      });
+    } finally {
+      setActionLoading("");
+    }
+  };
 
   const handleCancel = async (appointmentId) => {
     setActionLoading(appointmentId);
@@ -216,6 +271,60 @@ export default function MyAppointments() {
     }
   };
 
+  const handleUploadAttachment = async (appointmentId, file) => {
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      setMessage({ type: "error", text: "Report file must be under 3 MB." });
+      return;
+    }
+    setActionLoading(appointmentId);
+    setMessage({ type: "", text: "" });
+    try {
+      const contentBase64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      await axiosClient.post(`/api/appointments/${appointmentId}/attachment`, {
+        fileName: file.name,
+        contentType: file.type || "application/octet-stream",
+        contentBase64,
+      });
+
+      setMessage({
+        type: "success",
+        text: `Report "${file.name}" uploaded to Neon Object Storage.`,
+      });
+      await loadAppointments();
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err.response?.data?.message || "Could not upload report",
+      });
+    } finally {
+      setActionLoading("");
+    }
+  };
+
+  const handleViewAttachment = async (appointmentId) => {
+    try {
+      const res = await axiosClient.get(
+        `/api/appointments/${appointmentId}/attachment`
+      );
+      const url = res.data?.data?.url;
+      if (url) {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err.response?.data?.message || "Could not open report",
+      });
+    }
+  };
+
   const handlePayOnline = async (appointment) => {
     setActionLoading(appointment._id);
     setMessage({ type: "", text: "" });
@@ -223,7 +332,27 @@ export default function MyAppointments() {
       const res = await axiosClient.post("/api/payments/create-order", {
         appointmentId: appointment._id,
       });
-      const { mockMode, keyId, order } = res.data.data;
+      const {
+        paymentMode,
+        mockMode,
+        paymentLinkUrl,
+        linkAmount,
+        linkMode,
+        keyId,
+        order,
+      } = res.data.data;
+
+      if (paymentMode === "payment_link" && paymentLinkUrl) {
+        setPaymentRefInput(appointment.razorpayPaymentId || "");
+        setPaymentLinkCheckout({
+          appointment,
+          order,
+          paymentLinkUrl,
+          linkAmount,
+          linkMode,
+        });
+        return;
+      }
 
       if (mockMode) {
         setMockCheckout({
@@ -297,6 +426,46 @@ export default function MyAppointments() {
       setMessage({
         type: "error",
         text: err.response?.data?.message || "Mock payment verification failed",
+      });
+    } finally {
+      setActionLoading("");
+    }
+  };
+
+  const submitPaymentLinkReference = async (e) => {
+    e.preventDefault();
+    if (!paymentLinkCheckout) return;
+    const ref = paymentRefInput.trim();
+    if (ref.length < 6) {
+      setMessage({
+        type: "error",
+        text: "Please enter a valid Razorpay Payment ID or UTR reference (min 6 characters).",
+      });
+      return;
+    }
+    setActionLoading(paymentLinkCheckout.appointment._id);
+    setMessage({ type: "", text: "" });
+    try {
+      const res = await axiosClient.post("/api/payments/verify", {
+        appointmentId: paymentLinkCheckout.appointment._id,
+        razorpay_order_id: paymentLinkCheckout.order.id,
+        paymentReference: ref,
+      });
+      setPaymentLinkCheckout(null);
+      setPaymentRefInput("");
+      setMessage({
+        type: "success",
+        text:
+          res.data?.message ||
+          "Payment reference submitted. Awaiting admin verification.",
+      });
+      await loadAppointments();
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text:
+          err.response?.data?.message ||
+          "Could not submit payment reference.",
       });
     } finally {
       setActionLoading("");
@@ -433,7 +602,7 @@ export default function MyAppointments() {
                     <img
                       src={doc.image}
                       alt={doc.name}
-                      className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-soft-tint object-cover shrink-0 border border-[#C9D8FF]"
+                      className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-soft-tint object-cover shrink-0 border border-[#C8DCEB]"
                     />
 
                     <div className="space-y-1 text-sm text-gray-600">
@@ -441,9 +610,24 @@ export default function MyAppointments() {
                         <p className="text-base font-semibold text-gray-900">
                           {doc.name || "Doctor"}
                         </p>
-                        <span className="px-2.5 py-0.5 rounded-full bg-soft-tint text-primary border border-[#C9D8FF] text-xs font-semibold">
+                        <span className="px-2.5 py-0.5 rounded-full bg-soft-tint text-primary border border-[#C8DCEB] text-xs font-semibold">
                           Token #{appt.tokenNumber}
                         </span>
+                        {appt.consultationType === "TELEMEDICINE" && (
+                          <span className="px-2 py-0.5 rounded-full bg-orange-50 text-[#E8601A] border border-orange-200 text-[11px] font-semibold">
+                            Telemedicine
+                          </span>
+                        )}
+                        {appt.priorityLevel === "URGENT" && (
+                          <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[11px] font-semibold">
+                            Urgent
+                          </span>
+                        )}
+                        {appt.checkedIn && appt.queueStatus === "WAITING" && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">
+                            Checked In
+                          </span>
+                        )}
                       </div>
                       <p className="text-gray-600">{doc.speciality}</p>
                       <p className="text-xs text-gray-500">
@@ -471,8 +655,17 @@ export default function MyAppointments() {
                             PAYMENT_BADGE_STYLES.PENDING
                           }`}
                         >
-                          {appt.paymentStatus}
+                          {appt.paymentStatus === "PENDING" &&
+                          appt.razorpayPaymentId
+                            ? "VERIFICATION PENDING"
+                            : appt.paymentStatus}
                         </span>
+                        {appt.paymentStatus === "PENDING" &&
+                          appt.razorpayPaymentId && (
+                            <span className="text-[11px] font-mono text-gray-500">
+                              Ref: {appt.razorpayPaymentId}
+                            </span>
+                          )}
                         <span
                           className={`text-xs px-2.5 py-0.5 rounded-full border font-medium ${
                             QUEUE_BADGE_STYLES[appt.queueStatus] ||
@@ -510,11 +703,27 @@ export default function MyAppointments() {
                         className={`inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-sm font-medium border transition-colors ${
                           isTracking
                             ? "bg-soft-tint text-primary border-primary"
-                            : "bg-white text-primary border-[#C9D8FF] hover:bg-soft-tint"
+                            : "bg-white text-primary border-[#C8DCEB] hover:bg-soft-tint"
                         }`}
                       >
                         <Radio className="w-4 h-4" />
                         {isTracking ? "Hide Live Queue" : "Track Live Queue"}
+                      </button>
+                    )}
+
+                    {appt.queueStatus === "WAITING" && (
+                      <button
+                        type="button"
+                        disabled={actionLoading === appt._id}
+                        onClick={() => handleCheckIn(appt)}
+                        className={`inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-xs font-medium border transition-colors disabled:opacity-50 ${
+                          appt.checkedIn
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                            : "bg-white text-emerald-700 border-emerald-300 hover:bg-emerald-50"
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {appt.checkedIn ? "Checked In at Clinic" : "Check In at Clinic"}
                       </button>
                     )}
 
@@ -526,7 +735,9 @@ export default function MyAppointments() {
                         className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-sm font-medium bg-primary hover:bg-primary-hover text-white transition-colors disabled:opacity-50"
                       >
                         <CreditCard className="w-4 h-4" />
-                        Pay Online
+                        {appt.razorpayPaymentId
+                          ? "Pay / Update Ref"
+                          : "Pay Online"}
                       </button>
                     )}
 
@@ -587,6 +798,36 @@ export default function MyAppointments() {
                         View Receipt / Summary
                       </button>
                     )}
+
+                    {appt.queueStatus !== "CANCELLED" && (
+                      <label className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-xs font-medium border border-gray-200 text-gray-700 hover:border-primary hover:text-primary transition-colors cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>
+                          {appt.attachmentName ? "Replace Report" : "Upload Report"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,application/pdf,text/plain"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = "";
+                            handleUploadAttachment(appt._id, f);
+                          }}
+                        />
+                      </label>
+                    )}
+
+                    {appt.attachmentKey && (
+                      <button
+                        type="button"
+                        onClick={() => handleViewAttachment(appt._id)}
+                        className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-xs font-medium bg-soft-tint text-primary border border-[#C8DCEB] hover:bg-primary hover:text-white transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        View Report ({appt.attachmentName || "File"})
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -594,6 +835,7 @@ export default function MyAppointments() {
                   <LiveQueueTracker
                     appointmentId={appt._id}
                     onStatusChange={handleStatusSync}
+                    onAppointmentUpdate={handleAppointmentUpdate}
                   />
                 )}
               </div>
@@ -607,13 +849,20 @@ export default function MyAppointments() {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 text-sm">
             <div className="flex items-center justify-between border-b border-gray-200 pb-3">
-              <div>
-                <h3 className="text-lg font-bold text-gray-900">
-                  {brandConfig.appName} &mdash; Visit Receipt
-                </h3>
-                <p className="text-xs text-gray-500">
-                  Booking ID: {receiptAppt._id}
-                </p>
+              <div className="flex items-center gap-3">
+                <img
+                  src="/images/mediqueue-icon.png"
+                  alt={brandConfig.appName}
+                  className="w-10 h-10 object-contain shrink-0"
+                />
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900">
+                    {brandConfig.appName} &mdash; Visit Receipt
+                  </h3>
+                  <p className="text-xs text-gray-500">
+                    Booking ID: {receiptAppt._id}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
@@ -692,6 +941,128 @@ export default function MyAppointments() {
                 Print / Save PDF
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Razorpay Payment Link Checkout Modal */}
+      {paymentLinkCheckout && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-primary" />
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Pay via Razorpay Link
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPaymentLinkCheckout(null)}
+                className="text-gray-400 hover:text-gray-600 text-sm"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="bg-[#F8F9FD] rounded-xl p-4 space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-gray-500">Doctor</span>
+                <span className="font-medium text-gray-900">
+                  {paymentLinkCheckout.appointment.doctorId?.name}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Token Number</span>
+                <span className="font-medium text-primary">
+                  #{paymentLinkCheckout.appointment.tokenNumber}
+                </span>
+              </div>
+              <div className="flex justify-between pt-2 border-t border-gray-200 text-base">
+                <span className="font-medium text-gray-900">
+                  Consultation Fee
+                </span>
+                <span className="font-bold text-gray-900">
+                  {currencySymbol}
+                  {paymentLinkCheckout.appointment.amount}
+                </span>
+              </div>
+              {paymentLinkCheckout.linkAmount &&
+                paymentLinkCheckout.linkAmount !==
+                  paymentLinkCheckout.appointment.amount && (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                    Note: This Razorpay link currently requests a fixed amount of{" "}
+                    <span className="font-semibold">
+                      {currencySymbol}
+                      {paymentLinkCheckout.linkAmount}
+                    </span>
+                    . Confirm the amount on Razorpay before paying.
+                  </p>
+                )}
+            </div>
+
+            {paymentLinkCheckout.linkMode === "live" && (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                Live Razorpay link — real funds will be charged if you complete
+                payment on the next page.
+              </p>
+            )}
+
+            <a
+              href={paymentLinkCheckout.paymentLinkUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              Open Razorpay Payment Link
+              <ExternalLink className="w-4 h-4" />
+            </a>
+
+            <form
+              onSubmit={submitPaymentLinkReference}
+              className="pt-3 border-t border-gray-100 space-y-3"
+            >
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">
+                  Already paid? Enter Razorpay Payment ID / UTR Reference
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={6}
+                  maxLength={100}
+                  value={paymentRefInput}
+                  onChange={(e) => setPaymentRefInput(e.target.value)}
+                  placeholder="e.g. pay_Q1abc23XYZ4567"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary"
+                />
+                <p className="text-[11px] text-gray-500 mt-1">
+                  Payment stays pending until the hospital admin verifies your
+                  reference ID.
+                </p>
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setPaymentLinkCheckout(null)}
+                  className="flex-1 py-2.5 rounded-xl border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    actionLoading === paymentLinkCheckout.appointment._id
+                  }
+                  className="flex-1 py-2.5 rounded-xl bg-teal hover:opacity-95 text-white text-sm font-medium transition-opacity disabled:opacity-50"
+                >
+                  {actionLoading === paymentLinkCheckout.appointment._id
+                    ? "Submitting..."
+                    : "Submit Reference"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -808,14 +1179,15 @@ export default function MyAppointments() {
             <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto">
               {ALL_TIME_SLOTS.map((slot) => {
                 const isBooked = reschedBookedSlots.includes(slot);
+                const isPast = isPastSlotToday(slot, reschedActiveDate);
                 return (
                   <button
                     key={slot}
                     type="button"
-                    disabled={isBooked}
+                    disabled={isBooked || isPast}
                     onClick={() => setReschedSlot(slot)}
                     className={`px-3.5 py-1.5 rounded-full text-xs border ${
-                      isBooked
+                      isBooked || isPast
                         ? "bg-gray-100 text-gray-400 line-through cursor-not-allowed"
                         : reschedSlot === slot
                         ? "bg-primary text-white border-primary"

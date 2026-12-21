@@ -21,6 +21,7 @@ axiosClient.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem("mq_patient_token");
       localStorage.removeItem("mq_patient_user");
+      window.dispatchEvent(new Event("mq:patient-unauthorized"));
     }
     return Promise.reject(error);
   }

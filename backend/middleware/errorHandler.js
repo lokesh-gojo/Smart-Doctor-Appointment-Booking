@@ -26,29 +26,37 @@ export function errorHandler(err, req, res, next) {
     });
   }
 
-  if (err?.code === 11000) {
+  // Malformed JSON request body
+  if (
+    err?.type === "entity.parse.failed" ||
+    (err instanceof SyntaxError && err?.status === 400)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid JSON payload",
+    });
+  }
+
+  // Postgres unique_violation (23505) or legacy Mongo 11000
+  if (err?.code === "23505" || err?.code === 11000) {
     return res.status(409).json({
       success: false,
       message: "Resource conflict: duplicate entry",
     });
   }
 
-  if (err?.name === "ValidationError") {
-    const errors = {};
-    for (const [field, detail] of Object.entries(err.errors || {})) {
-      errors[field] = detail.message;
-    }
-    return res.status(400).json({
-      success: false,
-      message: "Database validation failed",
-      errors,
-    });
-  }
-
-  if (err?.name === "CastError") {
+  // Postgres invalid_text_representation (22P02) / foreign_key_violation (23503) / check_violation (23514)
+  if (err?.code === "22P02") {
     return res.status(400).json({
       success: false,
       message: "Invalid identifier format",
+    });
+  }
+
+  if (err?.code === "23503" || err?.code === "23514") {
+    return res.status(400).json({
+      success: false,
+      message: "Database constraint validation failed",
     });
   }
 

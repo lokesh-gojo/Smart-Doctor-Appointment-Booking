@@ -66,7 +66,7 @@ export default function Profile() {
   return (
     <div className="max-w-xl py-8 text-sm space-y-5">
       <div className="flex items-center gap-4">
-        <div className="w-20 h-20 rounded-2xl bg-soft-tint border border-[#C9D8FF] flex items-center justify-center text-3xl font-bold text-primary">
+        <div className="w-20 h-20 rounded-2xl bg-soft-tint border border-[#C8DCEB] flex items-center justify-center text-3xl font-bold text-primary">
           {user.name?.charAt(0).toUpperCase()}
         </div>
         <div>

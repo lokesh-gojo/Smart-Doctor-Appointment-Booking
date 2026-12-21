@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { Stethoscope } from "lucide-react";
 import brandConfig from "../config/brandConfig";
 
 export default function Footer() {
@@ -7,14 +6,13 @@ export default function Footer() {
     <footer className="mt-20 pt-10 border-t border-gray-200 text-sm text-gray-600">
       <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_1fr] gap-10 pb-10">
         <div>
-          <div className="flex items-center gap-2.5 mb-4">
-            <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-white">
-              <Stethoscope className="w-4 h-4" />
-            </div>
-            <span className="text-lg font-bold text-gray-900">
-              {brandConfig.appName}
-            </span>
-          </div>
+          <Link to="/" className="inline-block mb-4">
+            <img
+              src="/images/mediqueue-logo.png"
+              alt={`${brandConfig.appName} — Healthcare Queue Management`}
+              className="h-20 w-auto object-contain"
+            />
+          </Link>
           <p className="max-w-md leading-relaxed text-gray-500">
             {brandConfig.tagline}. Eliminating waiting-room congestion with transparent slot scheduling, digital payments, and live token wait-time updates.
           </p>

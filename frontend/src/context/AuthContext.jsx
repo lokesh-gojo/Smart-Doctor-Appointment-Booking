@@ -67,6 +67,15 @@ export function AuthProvider({ children }) {
     }
   }, [token, refreshProfile]);
 
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setToken("");
+      setUser(null);
+    };
+    window.addEventListener("mq:patient-unauthorized", onUnauthorized);
+    return () => window.removeEventListener("mq:patient-unauthorized", onUnauthorized);
+  }, []);
+
   const login = async (email, password) => {
     const res = await axiosClient.post("/api/auth/login", { email, password });
     const { token: jwt, user: loggedUser } = res.data.data;
@@ -75,6 +84,27 @@ export function AuthProvider({ children }) {
     setToken(jwt);
     setUser(loggedUser);
     return loggedUser;
+  };
+
+  const unifiedLogin = async (email, password, role = "patient") => {
+    const res = await axiosClient.post("/api/auth/unified-login", {
+      email,
+      password,
+      role,
+    });
+    const data = res.data.data;
+    if (data.role === "patient") {
+      localStorage.setItem("mq_patient_token", data.token);
+      localStorage.setItem("mq_patient_user", JSON.stringify(data.user));
+      setToken(data.token);
+      setUser(data.user);
+      return { role: "patient", user: data.user };
+    }
+    return {
+      role: data.role,
+      handoffCode: data.handoffCode,
+      profile: data.doctor || data.admin,
+    };
   };
 
   const loginWithGoogle = async () => {
@@ -136,6 +166,7 @@ export function AuthProvider({ children }) {
         currencySymbol: brandConfig.currencySymbol,
         fetchDoctors,
         login,
+        unifiedLogin,
         loginWithGoogle,
         register,
         logout,

@@ -8,8 +8,11 @@ import {
   Activity,
   Bell,
   BellOff,
+  CheckCircle2,
+  Flame,
 } from "lucide-react";
 import axiosClient from "../api/axiosClient";
+import LiveAnnouncementsFeed from "./LiveAnnouncementsFeed";
 
 function playTurnChime() {
   try {
@@ -35,15 +38,33 @@ function playTurnChime() {
   }
 }
 
-export default function LiveQueueTracker({ appointmentId, onStatusChange }) {
+export default function LiveQueueTracker({
+  appointmentId,
+  onStatusChange,
+  onAppointmentUpdate,
+}) {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
   const [liveMode, setLiveMode] = useState("Polling (10s)");
   const [alertsEnabled, setAlertsEnabled] = useState(true);
   const alertedTurnRef = useRef("");
+  const alertsEnabledRef = useRef(alertsEnabled);
+  const onStatusChangeRef = useRef(onStatusChange);
+  const onAppointmentUpdateRef = useRef(onAppointmentUpdate);
+
+  useEffect(() => {
+    alertsEnabledRef.current = alertsEnabled;
+  }, [alertsEnabled]);
+  useEffect(() => {
+    onStatusChangeRef.current = onStatusChange;
+  }, [onStatusChange]);
+  useEffect(() => {
+    onAppointmentUpdateRef.current = onAppointmentUpdate;
+  }, [onAppointmentUpdate]);
 
   const handleIncomingStatus = useCallback(
     (data) => {
@@ -54,11 +75,18 @@ export default function LiveQueueTracker({ appointmentId, onStatusChange }) {
       setRefreshing(false);
       setLastUpdated(new Date());
 
-      if (onStatusChange && data.queueStatus) {
-        onStatusChange(appointmentId, data.queueStatus);
+      if (onStatusChangeRef.current && data.queueStatus) {
+        onStatusChangeRef.current(appointmentId, data.queueStatus);
+      }
+      if (onAppointmentUpdateRef.current) {
+        onAppointmentUpdateRef.current(appointmentId, {
+          queueStatus: data.queueStatus,
+          checkedIn: Boolean(data.checkedIn),
+          priorityLevel: data.priorityLevel || "NORMAL",
+        });
       }
 
-      if (alertsEnabled) {
+      if (alertsEnabledRef.current) {
         const alertKey =
           data.queueStatus === "IN_PROGRESS"
             ? "IN_PROGRESS"
@@ -84,8 +112,40 @@ export default function LiveQueueTracker({ appointmentId, onStatusChange }) {
         }
       }
     },
-    [appointmentId, alertsEnabled, onStatusChange]
+    [appointmentId]
   );
+
+  const handleToggleCheckIn = async () => {
+    if (!status || status.queueStatus !== "WAITING") return;
+    setCheckingIn(true);
+    try {
+      const res = await axiosClient.patch(`/api/queue/check-in/${appointmentId}`, {
+        checkedIn: !status.checkedIn,
+      });
+      const updated = res.data?.data?.appointment;
+      if (updated) {
+        setStatus((prev) =>
+          prev
+            ? {
+                ...prev,
+                checkedIn: Boolean(updated.checkedIn),
+                checkedInAt: updated.checkedInAt || null,
+              }
+            : prev
+        );
+        if (onAppointmentUpdate) {
+          onAppointmentUpdate(appointmentId, {
+            checkedIn: Boolean(updated.checkedIn),
+          });
+        }
+      }
+      await fetchStatus(false);
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not update check-in");
+    } finally {
+      setCheckingIn(false);
+    }
+  };
 
   const fetchStatus = useCallback(
     async (isManual = false) => {
@@ -156,7 +216,7 @@ export default function LiveQueueTracker({ appointmentId, onStatusChange }) {
 
   if (loading) {
     return (
-      <div className="mt-4 p-4 rounded-xl bg-soft-tint/60 border border-[#C9D8FF] text-sm text-gray-600">
+      <div className="mt-4 p-4 rounded-xl bg-soft-tint/60 border border-[#C8DCEB] text-sm text-gray-600">
         Loading live queue status...
       </div>
     );
@@ -192,9 +252,9 @@ export default function LiveQueueTracker({ appointmentId, onStatusChange }) {
   })();
 
   return (
-    <div className="mt-4 p-4 sm:p-5 rounded-xl bg-[#F8F9FD] border border-[#C9D8FF] space-y-4">
+    <div className="mt-4 p-4 sm:p-5 rounded-xl bg-[#F8F9FD] border border-[#C8DCEB] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
           <h4 className="text-sm font-semibold text-gray-900">
             Live Queue Tracker
@@ -202,9 +262,36 @@ export default function LiveQueueTracker({ appointmentId, onStatusChange }) {
           <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
             {liveMode}
           </span>
+          {status.priorityLevel === "URGENT" && (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
+              <Flame className="w-3 h-3" />
+              Urgent Priority
+            </span>
+          )}
+          {status.checkedIn && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+              <CheckCircle2 className="w-3 h-3" />
+              Checked In
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2.5">
+          {status.queueStatus === "WAITING" && (
+            <button
+              type="button"
+              disabled={checkingIn}
+              onClick={handleToggleCheckIn}
+              className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-lg border transition-colors disabled:opacity-50 ${
+                status.checkedIn
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                  : "bg-primary text-white border-primary hover:bg-primary-hover"
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {status.checkedIn ? "Checked In" : "I'm at Clinic (Check In)"}
+            </button>
+          )}
           {lastUpdated && (
             <span className="text-xs text-gray-400 hidden sm:inline">
               Updated {lastUpdated.toLocaleTimeString()}
@@ -216,7 +303,7 @@ export default function LiveQueueTracker({ appointmentId, onStatusChange }) {
             title="Toggle Turn Alert Chime"
             className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-lg border transition-colors ${
               alertsEnabled
-                ? "bg-soft-tint text-primary border-[#C9D8FF]"
+                ? "bg-soft-tint text-primary border-[#C8DCEB]"
                 : "bg-white text-gray-500 border-gray-200"
             }`}
           >
@@ -240,6 +327,24 @@ export default function LiveQueueTracker({ appointmentId, onStatusChange }) {
           </button>
         </div>
       </div>
+
+      {status.queueStatus === "IN_PROGRESS" && (
+        <div className="flex items-center gap-2.5 p-3 rounded-lg bg-soft-tint border border-primary/40 text-primary text-xs sm:text-sm font-semibold">
+          <Activity className="w-4 h-4 shrink-0" />
+          <span>
+            It&apos;s your turn now! Please proceed to {status.doctor?.name}&apos;s consultation room.
+          </span>
+        </div>
+      )}
+
+      {status.queueStatus === "WAITING" && status.patientsAhead === 0 && (
+        <div className="flex items-center gap-2.5 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-medium">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+          <span>
+            You are up next! {!status.checkedIn ? "Tap Check In when you reach the clinic." : "Stay near the consultation room."}
+          </span>
+        </div>
+      )}
 
       {status.delayMinutes > 0 && (
         <div className="flex items-center gap-2.5 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-medium">
@@ -310,7 +415,20 @@ export default function LiveQueueTracker({ appointmentId, onStatusChange }) {
             style={{ width: `${progressRatio}%` }}
           />
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-gray-500">
+          <span>
+            Clinic Today: {status.servedCount ?? 0} served &bull; {status.waitingCount ?? 0} waiting
+          </span>
+          <span>
+            {status.checkedInCount ?? 0} checked in at clinic
+          </span>
+        </div>
       </div>
+
+      <LiveAnnouncementsFeed
+        doctorId={status.doctor?._id}
+        slotDate={status.slotDate}
+      />
     </div>
   );
 }

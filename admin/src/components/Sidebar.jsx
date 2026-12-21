@@ -37,7 +37,7 @@ export default function Sidebar() {
               className={({ isActive }) =>
                 `flex items-center gap-3 py-3.5 px-4 md:px-7 cursor-pointer transition-colors ${
                   isActive
-                    ? "bg-[#F2F3FF] border-r-4 border-primary text-primary font-medium"
+                    ? "bg-[#EEF4F9] border-r-4 border-primary text-primary font-medium"
                     : "hover:bg-gray-50"
                 }`
               }

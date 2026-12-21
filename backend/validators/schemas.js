@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { SPECIALITIES } from "../models/Doctor.js";
 
-const objectIdRegex = /^[a-fA-F0-9]{24}$/;
+const uuidOrHexRegex =
+  /^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[a-fA-F0-9]{24})$/;
 const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
-const objectIdSchema = z
+const idSchema = z
   .string()
   .trim()
-  .regex(objectIdRegex, "Invalid ID format");
+  .regex(uuidOrHexRegex, "Invalid ID format");
 
 const dateSchema = z
   .string()
@@ -27,6 +28,19 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   email: z.string().trim().email("Invalid email address").toLowerCase(),
   password: z.string().min(1, "Password is required"),
+});
+
+export const unifiedLoginSchema = z.object({
+  email: z.string().trim().min(2, "Email or Hospital UHID is required").max(150),
+  password: z.string().min(1, "Password is required"),
+  role: z
+    .enum(["patient", "doctor", "admin"])
+    .optional()
+    .default("patient"),
+});
+
+export const exchangeHandoffSchema = z.object({
+  handoffCode: z.string().trim().min(10, "Handoff code is required"),
 });
 
 export const firebaseLoginSchema = z.object({
@@ -49,15 +63,35 @@ export const updateUserProfileSchema = z
         line2: z.string().trim().max(200).optional(),
       })
       .optional(),
-    image: z.string().trim().max(500).optional(),
+    image: z
+      .string()
+      .trim()
+      .max(500)
+      .refine(
+        (v) => v === "" || v.startsWith("/") || /^https?:\/\//i.test(v),
+        "Image must be a relative path or http(s) URL"
+      )
+      .optional(),
   })
   .strict();
 
 export const bookAppointmentSchema = z.object({
-  doctorId: objectIdSchema,
+  doctorId: idSchema,
   slotDate: dateSchema,
   slotTime: z.string().trim().min(1, "Slot time is required").max(30),
-  reason: z.string().trim().max(300).optional().default(""),
+  reason: z.string().trim().max(500).optional().default(""),
+  consultationType: z
+    .enum(["IN_PERSON", "TELEMEDICINE"])
+    .optional()
+    .default("IN_PERSON"),
+  patientUhid: z.string().trim().max(40).optional().default(""),
+  contactPhone: z.string().trim().max(25).optional().default(""),
+  patientAge: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? null : v),
+    z.coerce.number().int().min(0).max(125).nullable().optional()
+  ),
+  patientGender: z.string().trim().max(20).optional().default(""),
+  patientAddress: z.string().trim().max(300).optional().default(""),
 });
 
 export const rescheduleAppointmentSchema = z.object({
@@ -77,29 +111,87 @@ export const completeAppointmentSchema = z
   .optional()
   .default({});
 
+export const uploadAttachmentSchema = z.object({
+  fileName: z.string().trim().min(1, "File name is required").max(160),
+  contentType: z
+    .string()
+    .trim()
+    .refine(
+      (v) =>
+        [
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "application/pdf",
+          "text/plain",
+        ].includes(v),
+      "Supported types: JPG, PNG, WebP, PDF, or TXT"
+    ),
+  contentBase64: z
+    .string()
+    .trim()
+    .min(4, "File content is required")
+    .max(4_500_000, "Attachment must be under 3 MB"),
+});
+
 export const walkInSchema = z.object({
   slotDate: dateSchema,
   walkInName: z.string().trim().min(2, "Patient name is required").max(100),
   walkInPhone: z.string().trim().max(20).optional().default(""),
   reason: z.string().trim().max(300).optional().default(""),
-  doctorId: objectIdSchema.optional(),
+  priorityLevel: z.enum(["NORMAL", "URGENT"]).optional().default("NORMAL"),
+  doctorId: idSchema.optional(),
+});
+
+export const checkInSchema = z
+  .object({
+    checkedIn: z.boolean().optional(),
+  })
+  .optional()
+  .default({});
+
+export const updatePrioritySchema = z.object({
+  priorityLevel: z.enum(["NORMAL", "URGENT"]),
 });
 
 export const createOrderSchema = z.object({
-  appointmentId: objectIdSchema,
+  appointmentId: idSchema,
 });
 
 export const verifyPaymentSchema = z.object({
-  appointmentId: objectIdSchema,
-  razorpay_order_id: z.string().trim().optional(),
-  razorpay_payment_id: z.string().trim().optional(),
-  razorpay_signature: z.string().trim().optional(),
+  appointmentId: idSchema,
+  razorpay_order_id: z.string().trim().max(120).optional(),
+  razorpay_payment_id: z.string().trim().max(120).optional(),
+  razorpay_signature: z.string().trim().max(256).optional(),
+  paymentReference: z
+    .string()
+    .trim()
+    .min(6, "Payment ID / UTR reference must be at least 6 characters")
+    .max(100, "Payment reference is too long")
+    .regex(
+      /^[A-Za-z0-9_\-./]+$/,
+      "Payment reference may only contain letters, numbers, -, _, ., and /"
+    )
+    .optional(),
   mockMode: z.boolean().optional(),
+});
+
+export const verifyAppointmentPaymentAdminSchema = z.object({
+  paymentStatus: z.enum(["PAID", "PENDING"]),
+  paymentReference: z
+    .string()
+    .trim()
+    .max(100)
+    .regex(
+      /^[A-Za-z0-9_\-./]*$/,
+      "Payment reference may only contain letters, numbers, -, _, ., and /"
+    )
+    .optional(),
 });
 
 export const advanceQueueSchema = z.object({
   slotDate: dateSchema,
-  doctorId: objectIdSchema.optional(),
+  doctorId: idSchema.optional(),
 });
 
 export const delayQueueSchema = z.object({
@@ -109,7 +201,7 @@ export const delayQueueSchema = z.object({
     .int("Delay must be a whole number")
     .min(0, "Delay cannot be negative")
     .max(240, "Delay cannot exceed 240 minutes"),
-  doctorId: objectIdSchema.optional(),
+  doctorId: idSchema.optional(),
 });
 
 export const doctorProfileUpdateSchema = z
@@ -164,3 +256,16 @@ export const toggleAvailabilitySchema = z
   })
   .optional()
   .default({});
+
+export const sealAnnouncementsSchema = z.object({
+  doctorId: idSchema,
+  slotDate: dateSchema,
+});
+
+export const createAnnouncementSchema = z.object({
+  doctorId: idSchema.optional(),
+  slotDate: dateSchema,
+  title: z.string().trim().min(2, "Title is required").max(120),
+  message: z.string().trim().min(2, "Message is required").max(500),
+  level: z.enum(["INFO", "ALERT", "TOKEN_CALL"]).optional().default("INFO"),
+});

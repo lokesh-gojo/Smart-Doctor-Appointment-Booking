@@ -21,6 +21,12 @@ export function requireAuth(...allowedRoles) {
       }
 
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      if (decoded.purpose === "staff_handoff") {
+        return res.status(401).json({
+          success: false,
+          message: "Handoff code cannot be used as an API token",
+        });
+      }
       req.auth = {
         sub: decoded.sub,
         role: decoded.role,

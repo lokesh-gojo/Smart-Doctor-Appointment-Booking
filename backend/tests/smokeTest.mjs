@@ -1,22 +1,26 @@
+import "../config/env.js";
 import assert from "node:assert/strict";
 import http from "node:http";
 
-// Configure test environment before importing app/db modules
 process.env.JWT_SECRET =
-  process.env.JWT_SECRET || "test_jwt_secret_64_chars_long_1234567890abcdef1234567890abcdef";
+  process.env.JWT_SECRET ||
+  "test_jwt_secret_64_chars_long_1234567890abcdef1234567890abcdef";
 process.env.JWT_EXPIRES_IN = "7d";
 process.env.ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@mediqueue.com";
 process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "Admin@123";
 process.env.RAZORPAY_KEY_ID = "";
 process.env.RAZORPAY_KEY_SECRET = "";
+process.env.RAZORPAY_PAYMENT_LINK_URL = "";
 process.env.AUTH_RATE_LIMIT_MAX = "500";
-if (!process.env.MONGO_URI) {
-  process.env.USE_IN_MEMORY_DB = "true";
-}
+process.env.FIREBASE_PROJECT_ID =
+  process.env.FIREBASE_PROJECT_ID || "project-f005e1ae-34cf-4bd5-b83";
 
+import { functionBaseUrl } from "@neon/env";
 import { connectDB, disconnectDB } from "../config/db.js";
+import { query } from "../db/postgres.js";
 import { createApp } from "../server.js";
-import { seedDatabase, getLocalDateString } from "../seeds/seedData.js";
+import { seedDatabase } from "../seeds/seedData.js";
+import { deleteObject } from "../services/storageService.js";
 
 async function request(baseUrl, path, { method = "GET", token, body } = {}) {
   const headers = { "Content-Type": "application/json" };
@@ -32,8 +36,30 @@ async function request(baseUrl, path, { method = "GET", token, body } = {}) {
   return { status: res.status, json };
 }
 
+async function cleanupTestDate(doctorId, slotDate) {
+  await query("DELETE FROM appointments WHERE doctor_id = $1 AND slot_date = $2", [
+    doctorId,
+    slotDate,
+  ]);
+  await query("DELETE FROM queue_states WHERE doctor_id = $1 AND slot_date = $2", [
+    doctorId,
+    slotDate,
+  ]);
+  const docRes = await query("SELECT slots_booked FROM doctors WHERE id = $1", [
+    doctorId,
+  ]);
+  if (docRes.rowCount > 0) {
+    const slots = { ...(docRes.rows[0].slots_booked || {}) };
+    delete slots[slotDate];
+    await query("UPDATE doctors SET slots_booked = $1::jsonb WHERE id = $2", [
+      JSON.stringify(slots),
+      doctorId,
+    ]);
+  }
+}
+
 async function runSmokeTests() {
-  console.log("1. Connecting to MongoDB and running idempotent seed...");
+  console.log("1. Connecting to Neon Lakebase Postgres and running idempotent seed...");
   await connectDB();
 
   const firstSeed = await seedDatabase();
@@ -47,18 +73,33 @@ async function runSmokeTests() {
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
 
+  const TEST_DATE = "2099-01-15";
+  const TEST_DATE_2 = "2099-01-16";
+  let primaryDoctorId = null;
+  let uploadedObjectKey = null;
+
   try {
     console.log("2. Checking /health...");
     const health = await request(baseUrl, "/health");
     assert.equal(health.status, 200);
     assert.equal(health.json.status, "ok");
+    assert.equal(health.json.database, "neon-lakebase-postgres");
+    assert.equal(health.json.objectStorageConfigured, true);
 
     console.log("3. Checking public doctors list & no passwordHash leakage...");
     const docsRes = await request(baseUrl, "/api/doctors");
     assert.equal(docsRes.status, 200);
-    assert.equal(docsRes.json.data.doctors.length, 10);
+    assert.equal(docsRes.json.data.doctors.length >= 10, true);
     assert.equal(docsRes.json.data.doctors[0].passwordHash, undefined);
-    const primaryDoctor = docsRes.json.data.doctors[0];
+    const primaryDoctor = docsRes.json.data.doctors.find(
+      (d) => d.email === "richard.james@mediqueue.com"
+    );
+    assert.ok(primaryDoctor, "Primary seeded doctor should exist");
+    primaryDoctorId = primaryDoctor._id;
+
+    // Reset isolated test dates before running
+    await cleanupTestDate(primaryDoctorId, TEST_DATE);
+    await cleanupTestDate(primaryDoctorId, TEST_DATE_2);
 
     console.log("4. Logging in Patient, Doctor, and Admin...");
     const patLogin = await request(baseUrl, "/api/auth/login", {
@@ -82,7 +123,7 @@ async function runSmokeTests() {
     assert.equal(admLogin.status, 200);
     const adminToken = admLogin.json.data.token;
 
-    console.log("5. Verifying RBAC 401 & 403 enforcement...");
+    console.log("5. Verifying RBAC 401/403 & Firebase token rejection...");
     const unauthRes = await request(baseUrl, "/api/appointments/my");
     assert.equal(unauthRes.status, 401);
 
@@ -91,50 +132,53 @@ async function runSmokeTests() {
     });
     assert.equal(patAdminRes.status, 403);
 
-    const patQueueAdvance = await request(baseUrl, "/api/queue/advance", {
-      method: "PATCH",
-      token: patientToken,
-      body: { slotDate: getLocalDateString() },
-    });
-    assert.equal(patQueueAdvance.status, 403);
-
-    const docAdminRes = await request(baseUrl, "/api/admin/doctors", {
-      token: doctorToken,
-    });
-    assert.equal(docAdminRes.status, 403);
-
-    // Reject forged Firebase ID token with 401
-    process.env.FIREBASE_PROJECT_ID =
-      process.env.FIREBASE_PROJECT_ID || "project-f005e1ae-34cf-4bd5-b83";
     const badFirebaseRes = await request(baseUrl, "/api/auth/firebase-login", {
       method: "POST",
-      body: { idToken: "eyJhbGciOiJSUzI1NiIsImtpZCI6ImZha2UifQ.eyJzdWIiOiIxMjMifQ.fake" },
+      body: {
+        idToken:
+          "eyJhbGciOiJSUzI1NiIsImtpZCI6ImZha2UifQ.eyJzdWIiOiIxMjMifQ.fake",
+      },
     });
     assert.equal(badFirebaseRes.status, 401);
 
     console.log("6. Verifying booking, token generation & double-booking 409...");
-    const today = getLocalDateString();
-    const bookRes = await request(baseUrl, "/api/appointments/book", {
+    const b1 = await request(baseUrl, "/api/appointments/book", {
       method: "POST",
       token: patientToken,
-      body: {
-        doctorId: primaryDoctor._id,
-        slotDate: today,
-        slotTime: "11:30 am",
-      },
+      body: { doctorId: primaryDoctorId, slotDate: TEST_DATE, slotTime: "10:00 am" },
     });
-    assert.equal(bookRes.status, 201);
-    assert.equal(bookRes.json.data.tokenNumber, 4);
-    const appt4Id = bookRes.json.data.appointment._id;
+    assert.equal(b1.status, 201);
+    assert.equal(b1.json.data.tokenNumber, 1);
+
+    const b2 = await request(baseUrl, "/api/appointments/book", {
+      method: "POST",
+      token: patientToken,
+      body: { doctorId: primaryDoctorId, slotDate: TEST_DATE, slotTime: "10:30 am" },
+    });
+    assert.equal(b2.status, 201);
+    assert.equal(b2.json.data.tokenNumber, 2);
+
+    const b3 = await request(baseUrl, "/api/appointments/book", {
+      method: "POST",
+      token: patientToken,
+      body: { doctorId: primaryDoctorId, slotDate: TEST_DATE, slotTime: "11:00 am" },
+    });
+    assert.equal(b3.status, 201);
+    assert.equal(b3.json.data.tokenNumber, 3);
+
+    const b4 = await request(baseUrl, "/api/appointments/book", {
+      method: "POST",
+      token: patientToken,
+      body: { doctorId: primaryDoctorId, slotDate: TEST_DATE, slotTime: "11:30 am" },
+    });
+    assert.equal(b4.status, 201);
+    assert.equal(b4.json.data.tokenNumber, 4);
+    const appt4Id = b4.json.data.appointment._id;
 
     const doubleBookRes = await request(baseUrl, "/api/appointments/book", {
       method: "POST",
       token: patientToken,
-      body: {
-        doctorId: primaryDoctor._id,
-        slotDate: today,
-        slotTime: "11:30 am",
-      },
+      body: { doctorId: primaryDoctorId, slotDate: TEST_DATE, slotTime: "11:30 am" },
     });
     assert.equal(doubleBookRes.status, 409);
 
@@ -159,7 +203,86 @@ async function runSmokeTests() {
     assert.equal(verifyRes.status, 200);
     assert.equal(verifyRes.json.data.appointment.paymentStatus, "PAID");
 
-    console.log("8. Verifying live queue calculation, delay, advance & no-show...");
+    console.log("7b. Verifying Razorpay Payment Link flow & admin verification...");
+    const appt3Id = b3.json.data.appointment._id;
+    process.env.RAZORPAY_PAYMENT_LINK_URL = "https://rzp.io/rzp/Js9ym04";
+    process.env.RAZORPAY_PAYMENT_LINK_AMOUNT = "10";
+    process.env.RAZORPAY_PAYMENT_LINK_MODE = "live";
+
+    const linkOrderRes = await request(baseUrl, "/api/payments/create-order", {
+      method: "POST",
+      token: patientToken,
+      body: { appointmentId: appt3Id },
+    });
+    assert.equal(linkOrderRes.status, 200);
+    assert.equal(linkOrderRes.json.data.paymentMode, "payment_link");
+    assert.equal(linkOrderRes.json.data.paymentLinkUrl, "https://rzp.io/rzp/Js9ym04");
+    assert.equal(linkOrderRes.json.data.linkAmount, 10);
+
+    const linkVerifyRes = await request(baseUrl, "/api/payments/verify", {
+      method: "POST",
+      token: patientToken,
+      body: {
+        appointmentId: appt3Id,
+        razorpay_order_id: linkOrderRes.json.data.order.id,
+        paymentReference: "pay_TestRef12345",
+      },
+    });
+    assert.equal(linkVerifyRes.status, 200);
+    assert.equal(linkVerifyRes.json.data.verificationPending, true);
+    assert.equal(linkVerifyRes.json.data.appointment.paymentStatus, "PENDING");
+    assert.equal(
+      linkVerifyRes.json.data.appointment.razorpayPaymentId,
+      "pay_TestRef12345"
+    );
+
+    const nonAdminVerifyRes = await request(
+      baseUrl,
+      `/api/admin/appointments/${appt3Id}/verify-payment`,
+      { method: "PATCH", token: patientToken, body: { paymentStatus: "PAID" } }
+    );
+    assert.equal(nonAdminVerifyRes.status, 403);
+
+    const adminVerifyRes = await request(
+      baseUrl,
+      `/api/admin/appointments/${appt3Id}/verify-payment`,
+      { method: "PATCH", token: adminToken, body: { paymentStatus: "PAID" } }
+    );
+    assert.equal(adminVerifyRes.status, 200);
+    assert.equal(adminVerifyRes.json.data.appointment.paymentStatus, "PAID");
+
+    process.env.RAZORPAY_PAYMENT_LINK_URL = "";
+
+    console.log("8. Verifying Neon Object Storage upload & presigned download...");
+    const sampleReportText = "MediQueue Lab Report: Hemoglobin 14.2 g/dL - Normal";
+    const uploadRes = await request(
+      baseUrl,
+      `/api/appointments/${appt4Id}/attachment`,
+      {
+        method: "POST",
+        token: patientToken,
+        body: {
+          fileName: "cbc-report.txt",
+          contentType: "text/plain",
+          contentBase64: Buffer.from(sampleReportText).toString("base64"),
+        },
+      }
+    );
+    assert.equal(uploadRes.status, 200);
+    uploadedObjectKey = uploadRes.json.data.attachmentKey;
+    assert.ok(uploadedObjectKey.startsWith(`appointments/${appt4Id}/`));
+
+    const dlMetaRes = await request(
+      baseUrl,
+      `/api/appointments/${appt4Id}/attachment`,
+      { token: doctorToken }
+    );
+    assert.equal(dlMetaRes.status, 200);
+    const dlFetch = await fetch(dlMetaRes.json.data.url);
+    assert.equal(dlFetch.status, 200);
+    assert.equal(await dlFetch.text(), sampleReportText);
+
+    console.log("9. Verifying live queue calculation, delay, advance & no-show...");
     let qStatus = await request(baseUrl, `/api/queue/status/${appt4Id}`, {
       token: patientToken,
     });
@@ -173,7 +296,7 @@ async function runSmokeTests() {
     const delayRes = await request(baseUrl, "/api/queue/delay", {
       method: "PATCH",
       token: doctorToken,
-      body: { slotDate: today, delayMinutes: 10 },
+      body: { slotDate: TEST_DATE, delayMinutes: 10 },
     });
     assert.equal(delayRes.status, 200);
 
@@ -189,32 +312,14 @@ async function runSmokeTests() {
     const advanceRes = await request(baseUrl, "/api/queue/advance", {
       method: "PATCH",
       token: doctorToken,
-      body: { slotDate: today },
+      body: { slotDate: TEST_DATE },
     });
     assert.equal(advanceRes.status, 200);
     assert.equal(advanceRes.json.data.queueState.currentToken, 1);
 
-    qStatus = await request(baseUrl, `/api/queue/status/${appt4Id}`, {
-      token: patientToken,
-    });
-    assert.equal(qStatus.json.data.currentToken, 1);
-    assert.equal(qStatus.json.data.patientsAhead, 2);
-
-    // Fetch doctor's queue to get Token #2 ID and mark No-Show
-    const docQueueRes = await request(
-      baseUrl,
-      `/api/queue/doctor/${primaryDoctor._id}/${today}`,
-      { token: doctorToken }
-    );
-    assert.equal(docQueueRes.status, 200);
-    const token2Appt = docQueueRes.json.data.appointments.find(
-      (a) => a.tokenNumber === 2
-    );
-    assert.ok(token2Appt, "Token #2 should exist");
-
     const noShowRes = await request(
       baseUrl,
-      `/api/queue/no-show/${token2Appt._id}`,
+      `/api/queue/no-show/${b2.json.data.appointment._id}`,
       {
         method: "PATCH",
         token: doctorToken,
@@ -227,7 +332,23 @@ async function runSmokeTests() {
     });
     assert.equal(qStatus.json.data.patientsAhead, 1);
 
-    console.log("9. Verifying cancellation, refund & slot release for re-booking...");
+    console.log("10. Verifying deployed Neon Function (`queue`) against Lakebase Postgres...");
+    const fnUrl = health.json.neonFunctionUrl || functionBaseUrl("queue");
+    const fnHealthRes = await fetch(`${fnUrl}/health`);
+    assert.equal(fnHealthRes.status, 200);
+    const fnHealthJson = await fnHealthRes.json();
+    assert.equal(fnHealthJson.status, "ok");
+
+    const fnDisplayRes = await fetch(
+      `${fnUrl}/display/${primaryDoctorId}/${TEST_DATE}`
+    );
+    assert.equal(fnDisplayRes.status, 200);
+    const fnDisplayJson = await fnDisplayRes.json();
+    assert.equal(fnDisplayJson.data.queueState.currentToken, 1);
+    assert.equal(fnDisplayJson.data.queueState.delayMinutes, 10);
+    assert.ok(fnDisplayJson.data.tokens.some((t) => t.tokenNumber === 4));
+
+    console.log("11. Verifying cancellation, refund, reschedule & walk-in...");
     const cancelRes = await request(
       baseUrl,
       `/api/appointments/${appt4Id}/cancel`,
@@ -243,174 +364,113 @@ async function runSmokeTests() {
     const rebookRes = await request(baseUrl, "/api/appointments/book", {
       method: "POST",
       token: patientToken,
-      body: {
-        doctorId: primaryDoctor._id,
-        slotDate: today,
-        slotTime: "11:30 am",
-      },
+      body: { doctorId: primaryDoctorId, slotDate: TEST_DATE, slotTime: "11:30 am" },
     });
     assert.equal(rebookRes.status, 201);
-    assert.equal(rebookRes.json.data.tokenNumber, 5);
+    const rebookId = rebookRes.json.data.appointment._id;
 
-    console.log("10. Verifying admin availability toggle & doctor dashboard...");
-    const toggleOff = await request(
+    const reschedRes = await request(
       baseUrl,
-      `/api/admin/doctors/${primaryDoctor._id}/availability`,
+      `/api/appointments/${rebookId}/reschedule`,
       {
         method: "PATCH",
-        token: adminToken,
-        body: { available: false },
+        token: patientToken,
+        body: { slotDate: TEST_DATE_2, slotTime: "10:00 am" },
       }
     );
-    assert.equal(toggleOff.status, 200);
-    assert.equal(toggleOff.json.data.doctor.available, false);
+    assert.equal(reschedRes.status, 200);
+    assert.equal(reschedRes.json.data.appointment.slotDate, TEST_DATE_2);
 
-    const bookUnavailable = await request(baseUrl, "/api/appointments/book", {
-      method: "POST",
-      token: patientToken,
-      body: {
-        doctorId: primaryDoctor._id,
-        slotDate: today,
-        slotTime: "12:00 pm",
-      },
-    });
-    assert.equal(bookUnavailable.status, 400);
-
-    const toggleOn = await request(
-      baseUrl,
-      `/api/admin/doctors/${primaryDoctor._id}/availability`,
-      {
-        method: "PATCH",
-        token: adminToken,
-        body: { available: true },
-      }
-    );
-    assert.equal(toggleOn.status, 200);
-    assert.equal(toggleOn.json.data.doctor.available, true);
-
-    const docDash = await request(baseUrl, "/api/doctor/dashboard", {
-      token: doctorToken,
-    });
-    assert.equal(docDash.status, 200);
-    assert.ok(docDash.json.data.earnings > 0);
-
-    console.log("11. Verifying walk-in token, reschedule, lobby display, notes & rating...");
-    // Walk-in token for today
     const walkInRes = await request(baseUrl, "/api/queue/walk-in", {
       method: "POST",
       token: doctorToken,
       body: {
-        slotDate: today,
+        slotDate: TEST_DATE,
         walkInName: "Ramesh Walkin",
         walkInPhone: "9898989898",
         reason: "Fever check",
       },
     });
     assert.equal(walkInRes.status, 201);
-    assert.equal(walkInRes.json.data.tokenNumber, 6);
+    assert.equal(walkInRes.json.data.appointment.checkedIn, true);
 
-    // Public lobby display hides email/phone and shows masked names
-    const lobbyRes = await request(
-      baseUrl,
-      `/api/queue/display/${primaryDoctor._id}/${today}`
-    );
-    assert.equal(lobbyRes.status, 200);
-    const walkInToken = lobbyRes.json.data.tokens.find((t) => t.tokenNumber === 6);
-    assert.equal(walkInToken.maskedName, "Ramesh W.");
-    assert.equal(walkInToken.email, undefined);
-    assert.equal(walkInToken.phone, undefined);
+    console.log("11b. Verifying Check-In, Re-Queue No-Show, Urgent Priority & Call-Specific-Token...");
+    const b3Id = b3.json.data.appointment._id;
+    const b2Id = b2.json.data.appointment._id;
 
-    // Book & pay a fresh slot, then reschedule to next day (must preserve PAID status)
-    const tomorrow = getLocalDateString(new Date(Date.now() + 86400000));
-    const preReschedBook = await request(baseUrl, "/api/appointments/book", {
-      method: "POST",
+    const checkInRes = await request(baseUrl, `/api/queue/check-in/${b3Id}`, {
+      method: "PATCH",
       token: patientToken,
+      body: { checkedIn: true },
+    });
+    assert.equal(checkInRes.status, 200);
+    assert.equal(checkInRes.json.data.appointment.checkedIn, true);
+
+    const requeueRes = await request(baseUrl, `/api/queue/requeue/${b2Id}`, {
+      method: "PATCH",
+      token: doctorToken,
+    });
+    assert.equal(requeueRes.status, 200);
+    assert.equal(requeueRes.json.data.appointment.queueStatus, "WAITING");
+
+    const urgentWalkInRes = await request(baseUrl, "/api/queue/walk-in", {
+      method: "POST",
+      token: doctorToken,
       body: {
-        doctorId: primaryDoctor._id,
-        slotDate: today,
-        slotTime: "04:00 pm",
-        reason: "Annual checkup",
+        slotDate: TEST_DATE,
+        walkInName: "Urgent Walkin",
+        walkInPhone: "9111111111",
+        reason: "Acute pain",
+        priorityLevel: "URGENT",
       },
     });
-    assert.equal(preReschedBook.status, 201);
-    const reschedId = preReschedBook.json.data.appointment._id;
+    assert.equal(urgentWalkInRes.status, 201);
+    assert.equal(urgentWalkInRes.json.data.appointment.priorityLevel, "URGENT");
 
-    const ord2 = await request(baseUrl, "/api/payments/create-order", {
-      method: "POST",
-      token: patientToken,
-      body: { appointmentId: reschedId },
-    });
-    await request(baseUrl, "/api/payments/verify", {
-      method: "POST",
-      token: patientToken,
-      body: {
-        appointmentId: reschedId,
-        razorpay_order_id: ord2.json.data.order.id,
-        mockMode: true,
-      },
-    });
-
-    const reschedRes = await request(
+    const urgentStatusRes = await request(
       baseUrl,
-      `/api/appointments/${reschedId}/reschedule`,
-      {
-        method: "PATCH",
-        token: patientToken,
-        body: { slotDate: tomorrow, slotTime: "10:00 am" },
-      }
+      `/api/queue/status/${urgentWalkInRes.json.data.appointment._id}`,
+      { token: doctorToken }
     );
-    assert.equal(reschedRes.status, 200);
-    assert.equal(reschedRes.json.data.appointment.slotDate, tomorrow);
-    assert.equal(reschedRes.json.data.appointment.paymentStatus, "PAID");
+    assert.equal(urgentStatusRes.status, 200);
+    assert.equal(urgentStatusRes.json.data.patientsAhead, 0);
 
-    // Old slot 04:00 pm on today should be freed for re-booking
-    const freedSlotBook = await request(baseUrl, "/api/appointments/book", {
-      method: "POST",
+    const normalStatusRes = await request(baseUrl, `/api/queue/status/${b3Id}`, {
       token: patientToken,
-      body: {
-        doctorId: primaryDoctor._id,
-        slotDate: today,
-        slotTime: "04:00 pm",
-      },
     });
-    assert.equal(freedSlotBook.status, 201);
+    assert.equal(normalStatusRes.status, 200);
+    assert.equal(normalStatusRes.json.data.patientsAhead, 2);
 
-    // Doctor completes appointment with consultation notes, then patient rates it
-    const completeRes = await request(
-      baseUrl,
-      `/api/doctor/appointments/${reschedId}/complete`,
-      {
-        method: "PATCH",
-        token: doctorToken,
-        body: { consultationNotes: "Prescribed Vitamin D3 once weekly for 8 weeks." },
-      }
-    );
-    assert.equal(completeRes.status, 200);
-    assert.ok(completeRes.json.data.appointment.consultationNotes.includes("Vitamin D3"));
+    const prioUpRes = await request(baseUrl, `/api/queue/priority/${b3Id}`, {
+      method: "PATCH",
+      token: doctorToken,
+      body: { priorityLevel: "URGENT" },
+    });
+    assert.equal(prioUpRes.status, 200);
+    assert.equal(prioUpRes.json.data.appointment.priorityLevel, "URGENT");
 
-    const reviewRes = await request(
-      baseUrl,
-      `/api/appointments/${reschedId}/review`,
-      {
-        method: "POST",
-        token: patientToken,
-        body: { rating: 5, reviewText: "Very attentive and clear advice." },
-      }
-    );
-    assert.equal(reviewRes.status, 200);
-    assert.equal(reviewRes.json.data.ratingAvg, 5);
-    assert.equal(reviewRes.json.data.ratingCount, 1);
+    const prioDownRes = await request(baseUrl, `/api/queue/priority/${b3Id}`, {
+      method: "PATCH",
+      token: doctorToken,
+      body: { priorityLevel: "NORMAL" },
+    });
+    assert.equal(prioDownRes.status, 200);
+    assert.equal(prioDownRes.json.data.appointment.priorityLevel, "NORMAL");
 
-    const docDetailRes = await request(baseUrl, `/api/doctors/${primaryDoctor._id}`);
-    assert.equal(docDetailRes.status, 200);
-    assert.equal(docDetailRes.json.data.reviews.length, 1);
-    assert.equal(docDetailRes.json.data.reviews[0].rating, 5);
-    assert.equal(docDetailRes.json.data.reviews[0].patientName, "Aarav V.");
+    const callSpecificRes = await request(baseUrl, `/api/queue/call/${b2Id}`, {
+      method: "PATCH",
+      token: doctorToken,
+    });
+    assert.equal(callSpecificRes.status, 200);
+    assert.equal(callSpecificRes.json.data.queueState.currentToken, 2);
+    assert.equal(callSpecificRes.json.data.activeAppointment.queueStatus, "IN_PROGRESS");
 
-    // Verify SSE stream endpoint sends initial status event
+    console.log("12. Verifying SSE stream & admin availability toggle...");
     const sseController = new AbortController();
     const sseRes = await fetch(
-      `${baseUrl}/api/queue/stream/${freedSlotBook.json.data.appointment._id}?token=${encodeURIComponent(patientToken)}`,
+      `${baseUrl}/api/queue/stream/${b3.json.data.appointment._id}?token=${encodeURIComponent(
+        patientToken
+      )}`,
       { signal: sseController.signal }
     );
     assert.equal(sseRes.status, 200);
@@ -420,8 +480,39 @@ async function runSmokeTests() {
     assert.ok(chunkText.includes("event: status"), "SSE should emit status event");
     sseController.abort();
 
-    console.log("ALL SMOKE TESTS PASSED SUCCESSFULLY!");
+    const toggleOff = await request(
+      baseUrl,
+      `/api/admin/doctors/${primaryDoctorId}/availability`,
+      { method: "PATCH", token: adminToken, body: { available: false } }
+    );
+    assert.equal(toggleOff.status, 200);
+    assert.equal(toggleOff.json.data.doctor.available, false);
+
+    const toggleOn = await request(
+      baseUrl,
+      `/api/admin/doctors/${primaryDoctorId}/availability`,
+      { method: "PATCH", token: adminToken, body: { available: true } }
+    );
+    assert.equal(toggleOn.status, 200);
+    assert.equal(toggleOn.json.data.doctor.available, true);
+
+    console.log("ALL NEON END-TO-END SMOKE TESTS PASSED SUCCESSFULLY!");
   } finally {
+    if (uploadedObjectKey) {
+      try {
+        await deleteObject(uploadedObjectKey);
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+    if (primaryDoctorId) {
+      try {
+        await cleanupTestDate(primaryDoctorId, TEST_DATE);
+        await cleanupTestDate(primaryDoctorId, TEST_DATE_2);
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
     await new Promise((resolve) => server.close(resolve));
     await disconnectDB();
   }

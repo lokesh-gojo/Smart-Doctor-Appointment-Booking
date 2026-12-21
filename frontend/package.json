@@ -9,6 +9,8 @@
     "preview": "vite preview --port 5173"
   },
   "dependencies": {
+    "@neon/realtime": "^0.2.3",
+    "@neon/realtime-react": "^0.2.0",
     "axios": "^1.7.9",
     "firebase": "^13.5.1",
     "lucide-react": "^0.469.0",

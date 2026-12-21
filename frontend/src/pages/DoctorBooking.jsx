@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   BadgeCheck,
@@ -39,6 +39,21 @@ function formatLocalYMD(date) {
   return `${y}-${m}-${d}`;
 }
 
+function isPastSlotToday(slotLabel, dateStr) {
+  const now = new Date();
+  if (dateStr !== formatLocalYMD(now)) return false;
+  const match = /^(\d{1,2}):(\d{2})\s*(am|pm)$/i.exec(slotLabel.trim());
+  if (!match) return false;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const meridiem = match[3].toLowerCase();
+  if (meridiem === "pm" && hour !== 12) hour += 12;
+  if (meridiem === "am" && hour === 12) hour = 0;
+  const slotDate = new Date(now);
+  slotDate.setHours(hour, minute, 0, 0);
+  return slotDate <= now;
+}
+
 export default function DoctorBooking() {
   const { doctorId } = useParams();
   const { doctors, isAuthenticated, currencySymbol, fetchDoctors } = useAuth();
@@ -52,6 +67,13 @@ export default function DoctorBooking() {
   const [reason, setReason] = useState("");
   const [booking, setBooking] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
+  const redirectTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    };
+  }, []);
 
   const days = useMemo(() => {
     const today = new Date();
@@ -127,7 +149,7 @@ export default function DoctorBooking() {
         text: `Appointment confirmed! Your Token Number is #${tokenNum}. Redirecting...`,
       });
 
-      setTimeout(() => {
+      redirectTimerRef.current = setTimeout(() => {
         navigate("/my-appointments");
       }, 900);
     } catch (err) {
@@ -161,7 +183,7 @@ export default function DoctorBooking() {
     <div className="py-4">
       {/* Top Doctor Details */}
       <div className="flex flex-col sm:flex-row gap-4">
-        <div className="bg-[#5F6FFF] w-full sm:max-w-72 rounded-lg overflow-hidden shrink-0">
+        <div className="bg-primary w-full sm:max-w-72 rounded-lg overflow-hidden shrink-0">
           <img
             src={doctor.image}
             alt={doctor.name}
@@ -173,7 +195,7 @@ export default function DoctorBooking() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-3xl font-medium text-gray-700">
               {doctor.name}
-              <BadgeCheck className="w-5 h-5 text-[#5F6FFF]" />
+              <BadgeCheck className="w-5 h-5 text-teal" />
             </p>
             <div className="flex items-center gap-2">
               {doctor.ratingCount > 0 && (
@@ -239,13 +261,19 @@ export default function DoctorBooking() {
             </p>
           </div>
 
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap items-center gap-4">
             <Link
               to={`/queue-display/${doctor._id}`}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
             >
               <Tv className="w-3.5 h-3.5" />
               View Live Waiting-Room Display
+            </Link>
+            <Link
+              to={`/book-appointment?doctorId=${doctor._id}`}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A6680] hover:underline"
+            >
+              Open Full Clinical Form (Calendar / Telemedicine / UHID) &rarr;
             </Link>
           </div>
         </div>
@@ -266,8 +294,8 @@ export default function DoctorBooking() {
               }}
               className={`text-center py-6 min-w-16 rounded-full cursor-pointer transition-colors ${
                 selectedDayIdx === index
-                  ? "bg-[#5F6FFF] text-white"
-                  : "border border-[#DDDDDD] bg-white hover:border-[#5F6FFF]"
+                  ? "bg-teal text-white"
+                  : "border border-[#DDDDDD] bg-white hover:border-teal"
               }`}
             >
               <p>{day.dayName}</p>
@@ -279,21 +307,23 @@ export default function DoctorBooking() {
         <div className="flex items-center gap-3 w-full overflow-x-auto mt-4 pb-2">
           {TIME_SLOTS.map((slot) => {
             const isBooked = bookedForDay.includes(slot);
+            const isPast = isPastSlotToday(slot, activeDateStr);
+            const isDisabled = isBooked || isPast || !doctor.available;
             const isSelected = selectedSlot === slot;
             return (
               <button
                 key={slot}
                 type="button"
-                disabled={isBooked || !doctor.available}
+                disabled={isDisabled}
                 onClick={() => setSelectedSlot(slot)}
                 className={`text-sm font-light shrink-0 px-5 py-2 rounded-full transition-colors ${
-                  isBooked
+                  isBooked || isPast
                     ? "bg-gray-100 text-gray-400 border border-gray-200 line-through cursor-not-allowed"
                     : !doctor.available
                     ? "bg-gray-50 text-gray-400 border border-gray-200 cursor-not-allowed"
                     : isSelected
-                    ? "bg-[#5F6FFF] text-white font-normal"
-                    : "text-[#949494] border border-[#B4B4B4] hover:border-[#5F6FFF] cursor-pointer"
+                    ? "bg-teal text-white font-normal"
+                    : "text-[#949494] border border-[#B4B4B4] hover:border-teal cursor-pointer"
                 }`}
               >
                 {slot}
@@ -309,7 +339,7 @@ export default function DoctorBooking() {
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Optional: reason for visit or symptoms..."
-            className="w-full border border-gray-300 rounded-full px-4 py-2 text-xs font-normal focus:outline-none focus:border-[#5F6FFF]"
+            className="w-full border border-gray-300 rounded-full px-4 py-2 text-xs font-normal focus:outline-none focus:border-teal"
           />
         </div>
 
@@ -329,7 +359,7 @@ export default function DoctorBooking() {
           type="button"
           disabled={booking || !doctor.available}
           onClick={handleBook}
-          className="bg-[#5F6FFF] hover:bg-[#4B5AE8] text-white text-sm font-light px-20 py-3 rounded-full my-6 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="bg-teal hover:bg-teal-hover text-white text-sm font-medium px-20 py-3 rounded-full my-6 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {!doctor.available
             ? "Doctor Unavailable"

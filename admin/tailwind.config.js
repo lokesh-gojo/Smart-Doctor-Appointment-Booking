@@ -4,9 +4,12 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: "#5F6FFF",
-        "primary-hover": "#4B5AE8",
-        "soft-tint": "#EAEFFF",
+        primary: "#0B3B8C",
+        "primary-hover": "#082D6B",
+        teal: "#0A6680",
+        "teal-hover": "#085166",
+        telemed: "#E8601A",
+        "soft-tint": "#EEF4F9",
       },
       fontFamily: {
         sans: ["Outfit", "Plus Jakarta Sans", "Inter", "sans-serif"],

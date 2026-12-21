@@ -19,6 +19,16 @@ export default function LobbyDisplay() {
 
   const fetchLobby = useCallback(async () => {
     try {
+      const fnUrl = (import.meta.env.VITE_NEON_QUEUE_FUNCTION_URL || "").replace(/\/$/, "");
+      if (fnUrl) {
+        const res = await fetch(`${fnUrl}/display/${doctorId}/${date}`);
+        if (res.ok) {
+          const json = await res.json();
+          setData(json?.data || null);
+          setError("");
+          return;
+        }
+      }
       const res = await axiosClient.get(`/api/queue/display/${doctorId}/${date}`);
       setData(res.data?.data || null);
       setError("");
@@ -41,7 +51,7 @@ export default function LobbyDisplay() {
     return <div className="py-16 text-center text-gray-500">Loading waiting-room display...</div>;
   }
 
-  const { doctor, queueState, tokens } = data;
+  const { doctor, queueState, tokens, summary } = data;
   const activeToken = tokens.find((t) => t.queueStatus === "IN_PROGRESS");
   const waitingTokens = tokens.filter((t) => t.queueStatus === "WAITING");
 
@@ -71,6 +81,19 @@ export default function LobbyDisplay() {
             <Clock className="w-4 h-4" />
             Avg consult: {doctor.avgConsultMins} mins
           </p>
+          {summary && (
+            <div className="flex flex-wrap gap-2 mt-3 text-xs">
+              <span className="px-2.5 py-1 rounded-full bg-white/15 text-white font-medium">
+                Waiting: {summary.waitingCount}
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-white/15 text-white font-medium">
+                Checked-In: {summary.checkedInCount}
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-white/15 text-white font-medium">
+                Served Today: {summary.servedCount}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="bg-white text-gray-900 rounded-2xl px-8 py-5 text-center min-w-[220px] shadow-lg">
@@ -113,12 +136,24 @@ export default function LobbyDisplay() {
                 key={tok.tokenNumber}
                 className={`p-4 rounded-xl border flex items-center justify-between ${
                   index === 0
-                    ? "bg-soft-tint/70 border-[#C9D8FF]"
+                    ? "bg-soft-tint/70 border-[#C8DCEB]"
                     : "bg-[#F8F9FD] border-gray-200"
                 }`}
               >
                 <div>
-                  <p className="text-xs text-gray-500">{tok.slotTime}</p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-xs text-gray-500">{tok.slotTime}</p>
+                    {tok.priorityLevel === "URGENT" && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700">
+                        URGENT
+                      </span>
+                    )}
+                    {tok.checkedIn && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                        At Clinic
+                      </span>
+                    )}
+                  </div>
                   <p className="text-base font-semibold text-gray-900">
                     {tok.maskedName}
                   </p>

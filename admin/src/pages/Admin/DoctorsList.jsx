@@ -98,7 +98,7 @@ export default function DoctorsList() {
           {filteredDoctors.map((doc) => (
             <div
               key={doc._id}
-              className="border border-[#C9D8FF] rounded-xl overflow-hidden bg-white shadow-sm flex flex-col"
+              className="border border-[#C8DCEB] rounded-xl overflow-hidden bg-white shadow-sm flex flex-col"
             >
               <div className="bg-soft-tint aspect-[4/3] overflow-hidden">
                 <img
