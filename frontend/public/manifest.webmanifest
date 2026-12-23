@@ -1,0 +1,52 @@
+{
+  "name": "MediQueue — Hospital Appointment & Live Queue",
+  "short_name": "MediQueue",
+  "description": "Book hospital appointments, track live OPD queue tokens, get real-time alerts, and manage doctor queues on mobile.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0B3B8C",
+  "background_color": "#F5F8FC",
+  "categories": ["medical", "health", "productivity"],
+  "icons": [
+    {
+      "src": "images/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "images/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "images/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Book Appointment",
+      "short_name": "Book",
+      "url": "book-appointment",
+      "icons": [{ "src": "images/pwa-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "My Tokens",
+      "short_name": "Tokens",
+      "url": "my-appointments",
+      "icons": [{ "src": "images/pwa-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Doctor Queue",
+      "short_name": "Queue",
+      "url": "doctor-queue",
+      "icons": [{ "src": "images/pwa-192x192.png", "sizes": "192x192" }]
+    }
+  ]
+}

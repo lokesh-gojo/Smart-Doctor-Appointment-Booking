@@ -7,11 +7,16 @@
     font-family: "Outfit", "Inter", sans-serif;
     background-color: #ffffff;
     color: #111827;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
 .active hr {
   display: block;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
 ::-webkit-scrollbar {

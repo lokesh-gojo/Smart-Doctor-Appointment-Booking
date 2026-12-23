@@ -102,6 +102,7 @@ export function AuthProvider({ children }) {
     }
     return {
       role: data.role,
+      token: data.token,
       handoffCode: data.handoffCode,
       profile: data.doctor || data.admin,
     };

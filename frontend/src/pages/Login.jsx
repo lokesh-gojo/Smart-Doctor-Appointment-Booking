@@ -90,6 +90,18 @@ export default function Login() {
       navigate(redirectPath, { replace: true });
       return;
     }
+    const isMobileOrPwa =
+      window.innerWidth < 768 ||
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+    const hasConfiguredAdminUrl = Boolean(import.meta.env.VITE_ADMIN_PORTAL_URL);
+
+    if (result.role === "doctor" && (isMobileOrPwa || !hasConfiguredAdminUrl)) {
+      localStorage.setItem("mq_doctor_token", result.token);
+      localStorage.setItem("mq_doctor_user", JSON.stringify(result.profile));
+      navigate("/doctor-queue", { replace: true });
+      return;
+    }
     const targetPath =
       result.role === "admin" ? "/admin/dashboard" : "/doctor/dashboard";
     window.location.href = `${adminPortalUrl}${targetPath}#handoff=${encodeURIComponent(

@@ -15,13 +15,17 @@ import Login from "./pages/Login";
 import About from "./pages/About";
 import Contact from "./pages/Contact";
 import LobbyDisplay from "./pages/LobbyDisplay";
+import DoctorQueueMobile from "./pages/DoctorQueueMobile";
+import InstallAppBanner from "./components/InstallAppBanner";
+import MobileBottomNav from "./components/MobileBottomNav";
 
 export default function App() {
   const content = (
     <AuthProvider>
       <BrowserRouter basename={import.meta.env.BASE_URL}>
-        <div className="min-h-screen flex flex-col bg-[#F5F8FC]">
+        <div className="min-h-screen flex flex-col bg-[#F5F8FC] pb-20 md:pb-0">
           <Navbar />
+          <InstallAppBanner />
           <HospitalQuickRail />
           <main className="flex-1 mx-auto w-full max-w-[1400px] px-4 sm:px-6 lg:px-8 py-4">
             <Routes>
@@ -31,6 +35,7 @@ export default function App() {
               <Route path="/book-appointment" element={<BookAppointment />} />
               <Route path="/appointment/:doctorId" element={<DoctorBooking />} />
               <Route path="/queue-display/:doctorId" element={<LobbyDisplay />} />
+              <Route path="/doctor-queue" element={<DoctorQueueMobile />} />
               <Route path="/my-appointments" element={<MyAppointments />} />
               <Route path="/my-profile" element={<Profile />} />
               <Route path="/login" element={<Login />} />
@@ -44,6 +49,7 @@ export default function App() {
               <Footer />
             </div>
           </div>
+          <MobileBottomNav />
         </div>
       </BrowserRouter>
     </AuthProvider>
